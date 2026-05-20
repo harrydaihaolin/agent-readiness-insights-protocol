@@ -504,6 +504,20 @@ class Rule(BaseModel):
         default=None,
         description="Free-text query the engine uses to retrieve related insights for findings of this rule.",
     )
+    fix_prompt: str | None = Field(
+        default=None,
+        description=(
+            "Natural-language instruction a user can paste into a coding "
+            "agent (Cursor, Claude Code, ChatGPT) to apply the rule's "
+            "deterministic action. Authored once per rule (typically "
+            "generated offline by an LLM and human-reviewed); rendered "
+            "at scan time with ``{variable}`` placeholders resolved from "
+            "the same ``context_probe`` set as ``action.template`` so the "
+            "prompt names the actual file path / language / verify command "
+            "for the repo being scanned. No LLM in the action path. "
+            "Surfaced under each item in the friction report."
+        ),
+    )
     provenance: str = Field(
         description=(
             "Attribution string identifying the upstream origin of this "
@@ -598,6 +612,16 @@ class Finding(BaseModel):
             "Unified-diff hunk representing a suggested fix. Optional; only "
             "rules with a deterministic fix template emit this. Consumers may "
             "render this as a code review-style diff."
+        ),
+    )
+    fix_prompt: str | None = Field(
+        default=None,
+        description=(
+            "Rendered copy-paste prompt for a coding agent (mirrors the "
+            "rule's ``fix_prompt`` template with ``{variable}`` placeholders "
+            "resolved from ``context_probe``). Surfaced inline under each "
+            "friction item so a user can paste it into Cursor / Claude Code "
+            "without leaving the report."
         ),
     )
 

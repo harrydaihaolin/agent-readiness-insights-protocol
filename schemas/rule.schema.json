@@ -786,6 +786,19 @@
       "default": null,
       "title": "Fix Hint"
     },
+    "fix_prompt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Natural-language instruction a user can paste into a coding agent (Cursor, Claude Code, ChatGPT) to apply the rule's deterministic action. Authored once per rule (typically generated offline by an LLM and human-reviewed); rendered at scan time with ``{variable}`` placeholders resolved from the same ``context_probe`` set as ``action.template`` so the prompt names the actual file path / language / verify command for the repo being scanned. No LLM in the action path. Surfaced under each item in the friction report.",
+      "title": "Fix Prompt"
+    },
     "fix_template": {
       "anyOf": [
         {

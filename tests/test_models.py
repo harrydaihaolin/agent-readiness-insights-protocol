@@ -764,3 +764,63 @@ class TestActionContract:
         assert isinstance(restored.action, AppendToFileAction)
         assert len(restored.action.preconditions) == 2
         assert restored.action.context_probe[1].detect == ContextProbeKind.MAKEFILE_TARGETS
+
+
+class TestFixPrompt:
+    """Optional ``fix_prompt`` on both Rule and Finding.
+
+    The field carries the paste-ready natural-language instruction the
+    scanner surfaces under each finding. It's free text (no schema
+    enforcement beyond ``str | None``) but must round-trip cleanly and
+    be omitted from emitted JSON when unset so v0.3-era consumers don't
+    see schema noise on rules that haven't authored a prompt yet.
+    """
+
+    def test_rule_fix_prompt_defaults_to_none(self):
+        rule = Rule.model_validate(_v2_min_rule_dict())
+        assert rule.fix_prompt is None
+
+    def test_rule_fix_prompt_accepts_string(self):
+        rule = Rule.model_validate(
+            _v2_min_rule_dict(
+                fix_prompt=(
+                    "Create AGENTS.md naming a canonical entry point and "
+                    "test command for {primary_language}."
+                ),
+            )
+        )
+        assert rule.fix_prompt is not None
+        assert "{primary_language}" in rule.fix_prompt
+
+    def test_rule_fix_prompt_rejects_non_string(self):
+        with pytest.raises(ValidationError):
+            Rule.model_validate(_v2_min_rule_dict(fix_prompt=42))
+
+    def test_rule_fix_prompt_round_trip(self):
+        rule = Rule.model_validate(
+            _v2_min_rule_dict(fix_prompt="paste-into-cursor body")
+        )
+        restored = from_json(Rule, to_json(rule))
+        assert restored.fix_prompt == "paste-into-cursor body"
+
+    def test_finding_fix_prompt_carries_rendered_prose(self):
+        f = Finding(
+            rule_id="headless.unrunnable_e2e",
+            pillar=Pillar.FLOW,
+            severity=Severity.ERROR,
+            message="repo is unrunnable end-to-end",
+            fix_prompt="For Python: add [project.scripts] to pyproject.toml...",
+        )
+        assert f.fix_prompt is not None
+        assert f.fix_prompt.startswith("For Python:")
+
+    def test_finding_fix_prompt_round_trip(self):
+        f = Finding(
+            rule_id="headless.unrunnable_e2e",
+            pillar=Pillar.FLOW,
+            severity=Severity.ERROR,
+            message="repo is unrunnable end-to-end",
+            fix_prompt="rendered body",
+        )
+        restored = from_json(Finding, to_json(f))
+        assert restored.fix_prompt == "rendered body"
