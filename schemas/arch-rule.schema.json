@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "_ArchAssert": {
+      "additionalProperties": false,
+      "description": "Exactly one predicate must be set.\n\n``sandbox`` is only valid alongside ``command_exit_zero``.",
+      "properties": {
+        "command_exit_zero": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Exit Zero"
+        },
+        "dependency_target": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dependency Target"
+        },
+        "field_equals": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field Equals"
+        },
+        "field_in": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field In"
+        },
+        "file_exists": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Exists"
+        },
+        "file_not_exists": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Not Exists"
+        },
+        "none_of": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "None Of"
+        },
+        "sandbox": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/_ArchSandbox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sandbox"
+        }
+      },
+      "title": "_ArchAssert",
+      "type": "object"
+    },
+    "_ArchRuleMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "default": "error",
+          "enum": [
+            "error",
+            "warn",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "_ArchRuleMetadata",
+      "type": "object"
+    },
+    "_ArchRuleSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "assert": {
+          "$ref": "#/$defs/_ArchAssert"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "selector": {
+          "$ref": "#/$defs/_ArchSelector"
+        }
+      },
+      "required": [
+        "description",
+        "assert"
+      ],
+      "title": "_ArchRuleSpec",
+      "type": "object"
+    },
+    "_ArchSandbox": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image"
+        },
+        "mounts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Mounts",
+          "type": "array"
+        }
+      },
+      "title": "_ArchSandbox",
+      "type": "object"
+    },
+    "_ArchSelector": {
+      "additionalProperties": true,
+      "properties": {},
+      "title": "_ArchSelector",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agent-readiness.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "ArchRule",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/_ArchRuleMetadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/_ArchRuleSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "ArchRule",
+  "type": "object"
+}

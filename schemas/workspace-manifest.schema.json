@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "_AnswerSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "prompt"
+      ],
+      "title": "_AnswerSchema",
+      "type": "object"
+    },
+    "_RepoEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "service",
+            "protocol",
+            "consumer",
+            "edge",
+            "docs"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "path"
+      ],
+      "title": "_RepoEntry",
+      "type": "object"
+    },
+    "_WorkspaceManifestMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "compatibleScanner": {
+          "title": "Compatiblescanner",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "compatibleScanner"
+      ],
+      "title": "_WorkspaceManifestMetadata",
+      "type": "object"
+    },
+    "_WorkspaceManifestSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/_AnswerSchema"
+          },
+          "title": "Answers",
+          "type": "array"
+        },
+        "exemplar": {
+          "title": "Exemplar",
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/_RepoEntry"
+          },
+          "title": "Repos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "exemplar"
+      ],
+      "title": "_WorkspaceManifestSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agent-readiness.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "WorkspaceManifest",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/_WorkspaceManifestMetadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/_WorkspaceManifestSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "WorkspaceManifest",
+  "type": "object"
+}
