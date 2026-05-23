@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "_BoundariesSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/_BoundaryRule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "tagAxes": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Tagaxes",
+          "type": "object"
+        }
+      },
+      "title": "_BoundariesSpec",
+      "type": "object"
+    },
+    "_BoundaryRule": {
+      "additionalProperties": false,
+      "description": "A single boundary rule. ``from`` is a Python keyword \u2014 aliased to ``from_``.",
+      "properties": {
+        "effect": {
+          "enum": [
+            "allow",
+            "deny",
+            "allow-exclusive"
+          ],
+          "title": "Effect",
+          "type": "string"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        }
+      },
+      "required": [
+        "name",
+        "effect"
+      ],
+      "title": "_BoundaryRule",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agent-readiness.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "Boundaries",
+      "title": "Kind",
+      "type": "string"
+    },
+    "spec": {
+      "$ref": "#/$defs/_BoundariesSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "spec"
+  ],
+  "title": "Boundaries",
+  "type": "object"
+}

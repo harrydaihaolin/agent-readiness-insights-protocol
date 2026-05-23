@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "_SessionMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "started": {
+          "title": "Started",
+          "type": "string"
+        },
+        "ttl": {
+          "title": "Ttl",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "started",
+        "ttl"
+      ],
+      "title": "_SessionMetadata",
+      "type": "object"
+    },
+    "_SessionRepoClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "read",
+            "write"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "mode"
+      ],
+      "title": "_SessionRepoClaim",
+      "type": "object"
+    },
+    "_SessionSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "branches": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Branches",
+          "type": "object"
+        },
+        "intent": {
+          "title": "Intent",
+          "type": "string"
+        },
+        "manifest_artifacts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Manifest Artifacts",
+          "type": "array"
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/_SessionRepoClaim"
+          },
+          "title": "Repos",
+          "type": "array"
+        }
+      },
+      "required": [
+        "intent"
+      ],
+      "title": "_SessionSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agent-readiness.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "Session",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/_SessionMetadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/_SessionSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "Session",
+  "type": "object"
+}

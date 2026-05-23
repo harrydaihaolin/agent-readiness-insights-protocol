@@ -10,6 +10,9 @@ from .models import (
     Action,
     AppendToFileAction,
     AppendToFileFix,
+    # Workspace-starter manifest schemas (spec 2026-05-22).
+    ArchRule,
+    Boundaries,
     CommandInMakefileMatch,
     CompositeMatch,
     ContextProbe,
@@ -22,6 +25,7 @@ from .models import (
     FileSizeMatch,
     Finding,
     FixTemplate,
+    Glossary,
     HealthResponse,
     InsertAfterAction,
     InsertAfterFix,
@@ -29,24 +33,28 @@ from .models import (
     ManifestFieldMatch,
     Match,
     MatchType,
+    Migration,
     ModifyManifestFieldAction,
     PathGlobMatch,
     Pillar,
     Precondition,
     PrivateMatch,
     RegexInFilesMatch,
+    Repository,
     Rule,
     RunCommandAction,
     SearchHit,
     SearchRequest,
     SearchResponse,
+    Session,
     Severity,
     VerifyStep,
+    WorkspaceManifest,
 )
 from .serialization import from_json, to_json
 from .version import PROTOCOL_VERSION, RULES_VERSION, RULES_VERSION_MIN_SUPPORTED
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 
 __all__ = [
     "__version__",
@@ -88,6 +96,14 @@ __all__ = [
     "EvaluateRequest",
     "EvaluateResponse",
     "HealthResponse",
+    # Workspace-starter manifest schemas.
+    "WorkspaceManifest",
+    "Glossary",
+    "Boundaries",
+    "ArchRule",
+    "Repository",
+    "Session",
+    "Migration",
     "to_json",
     "from_json",
 ]

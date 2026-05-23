@@ -8,7 +8,7 @@ you want to add a field, add it here first.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -739,4 +739,278 @@ __all__ = [
     "EvaluateRequest",
     "EvaluateResponse",
     "HealthResponse",
+    # Workspace-starter manifest schemas (spec 2026-05-22).
+    "WorkspaceManifest",
+    "Glossary",
+    "Boundaries",
+    "ArchRule",
+    "Repository",
+    "Session",
+    "Migration",
 ]
+
+
+# -----------------------------------------------------------------------------
+# Workspace-starter manifest schemas (spec 2026-05-22-workspace-starter-design)
+# -----------------------------------------------------------------------------
+#
+# These models back the workspace bible manifest format (`agent-readiness-manifest`
+# reference repo). Each top-level type carries the `apiVersion: agent-readiness.io/v1`
+# + `kind` discriminator pair so a single validate-any-file loader can dispatch.
+
+_API_VERSION = Literal["agent-readiness.io/v1"]
+
+
+class _AnswerSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str
+    prompt: str
+    required: bool = False
+
+
+class _WorkspaceManifestMetadata(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    version: str
+    compatibleScanner: str
+
+
+class _RepoEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    kind: Literal["service", "protocol", "consumer", "edge", "docs"]
+    path: str
+
+
+class _WorkspaceManifestSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exemplar: str
+    repos: list[_RepoEntry] = Field(default_factory=list)
+    answers: list[_AnswerSchema] = Field(default_factory=list)
+
+
+class WorkspaceManifest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["WorkspaceManifest"]
+    metadata: _WorkspaceManifestMetadata
+    spec: _WorkspaceManifestSpec
+
+
+class _GlossaryTerm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    canonical: str
+    forbidden: list[str] = Field(default_factory=list)
+    scope: list[str] = Field(default_factory=list)
+    severity: Literal["error", "warn", "info"] = "warn"
+
+
+class _GlossaryException(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file: str
+
+
+class _GlossarySpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    terms: list[_GlossaryTerm] = Field(default_factory=list)
+    exceptions: list[_GlossaryException] = Field(default_factory=list)
+
+
+class Glossary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["Glossary"]
+    spec: _GlossarySpec
+
+
+class _BoundaryRule(BaseModel):
+    """A single boundary rule. ``from`` is a Python keyword — aliased to ``from_``."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    name: str
+    from_: Optional[dict[str, str]] = Field(default=None, alias="from")
+    to: Optional[dict[str, str]] = None
+    effect: Literal["allow", "deny", "allow-exclusive"]
+
+
+class _BoundariesSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tagAxes: dict[str, list[str]] = Field(default_factory=dict)
+    rules: list[_BoundaryRule] = Field(default_factory=list)
+
+
+class Boundaries(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["Boundaries"]
+    spec: _BoundariesSpec
+
+
+class _ArchSandbox(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    image: Optional[str] = None
+    mounts: list[str] = Field(default_factory=list)
+
+
+class _ArchAssert(BaseModel):
+    """Exactly one predicate must be set.
+
+    ``sandbox`` is only valid alongside ``command_exit_zero``.
+    """
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    file_exists: Optional[str] = None
+    file_not_exists: Optional[str] = None
+    field_equals: Optional[dict] = None
+    field_in: Optional[dict] = None
+    dependency_target: Optional[dict] = None
+    none_of: Optional[dict] = None
+    command_exit_zero: Optional[str] = None
+    sandbox: Union[bool, _ArchSandbox, None] = None
+
+    @model_validator(mode="after")
+    def _exactly_one_predicate(self) -> "_ArchAssert":
+        predicates = [
+            self.file_exists, self.file_not_exists, self.field_equals,
+            self.field_in, self.dependency_target, self.none_of,
+            self.command_exit_zero,
+        ]
+        n = sum(1 for p in predicates if p is not None)
+        if n != 1:
+            raise ValueError(f"exactly one predicate required, got {n}")
+        if self.sandbox is not None and self.command_exit_zero is None:
+            raise ValueError("`sandbox` only valid with `command_exit_zero`")
+        return self
+
+
+class _ArchSelector(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class _ArchRuleMetadata(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    severity: Literal["error", "warn", "info"] = "error"
+
+
+class _ArchRuleSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    description: str
+    selector: _ArchSelector = Field(default_factory=_ArchSelector)
+    assert_: _ArchAssert = Field(..., alias="assert")
+
+
+class ArchRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["ArchRule"]
+    metadata: _ArchRuleMetadata
+    spec: _ArchRuleSpec
+
+
+class _RepositoryMetadata(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    owner: str
+
+
+class _RepositorySkills(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    workspace: list[str] = Field(default_factory=list)
+    repo: list[str] = Field(default_factory=list)
+
+
+class _RepositorySpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["service", "protocol", "consumer", "edge", "docs"]
+    lifecycle: Literal["experimental", "production", "deprecated"]
+    visibility: Literal["public", "private"] = "public"
+    tags: list[str] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+    entrypoints: dict[str, str] = Field(default_factory=dict)
+    commands: dict[str, str] = Field(default_factory=dict)
+    skills: _RepositorySkills = Field(default_factory=_RepositorySkills)
+
+
+class Repository(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["Repository"]
+    metadata: _RepositoryMetadata
+    spec: _RepositorySpec
+
+
+class _SessionMetadata(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    agent: str
+    started: str
+    ttl: str
+
+
+class _SessionRepoClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    mode: Literal["read", "write"]
+
+
+class _SessionSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    intent: str
+    repos: list[_SessionRepoClaim] = Field(default_factory=list)
+    branches: dict[str, str] = Field(default_factory=dict)
+    manifest_artifacts: list[str] = Field(default_factory=list)
+
+
+class Session(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["Session"]
+    metadata: _SessionMetadata
+    spec: _SessionSpec
+
+
+class _RenameFieldStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: str = Field(..., alias="from")
+    to: str
+    in_: str = Field(..., alias="in")
+
+
+class _MoveFileStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: str = Field(..., alias="from")
+    to: str
+
+
+class _SetDefaultStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    field: str
+    value: object
+    in_: str = Field(..., alias="in")
+
+
+class _MigrationStep(BaseModel):
+    """Exactly one of the keys must be set."""
+    model_config = ConfigDict(extra="forbid")
+    rename_field: Optional[_RenameFieldStep] = None
+    move_file: Optional[_MoveFileStep] = None
+    set_default: Optional[_SetDefaultStep] = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "_MigrationStep":
+        n = sum(1 for s in (self.rename_field, self.move_file, self.set_default)
+                if s is not None)
+        if n != 1:
+            raise ValueError(f"exactly one step kind required, got {n}")
+        return self
+
+
+class _MigrationSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    steps: list[_MigrationStep] = Field(default_factory=list)
+
+
+class Migration(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    apiVersion: _API_VERSION
+    kind: Literal["Migration"]
+    spec: _MigrationSpec

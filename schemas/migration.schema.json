@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "_MigrationSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/_MigrationStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "title": "_MigrationSpec",
+      "type": "object"
+    },
+    "_MigrationStep": {
+      "additionalProperties": false,
+      "description": "Exactly one of the keys must be set.",
+      "properties": {
+        "move_file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/_MoveFileStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rename_field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/_RenameFieldStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "set_default": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/_SetDefaultStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "_MigrationStep",
+      "type": "object"
+    },
+    "_MoveFileStep": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "_MoveFileStep",
+      "type": "object"
+    },
+    "_RenameFieldStep": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "in": {
+          "title": "In",
+          "type": "string"
+        },
+        "to": {
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "in"
+      ],
+      "title": "_RenameFieldStep",
+      "type": "object"
+    },
+    "_SetDefaultStep": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "in": {
+          "title": "In",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value"
+        }
+      },
+      "required": [
+        "field",
+        "value",
+        "in"
+      ],
+      "title": "_SetDefaultStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agent-readiness.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "Migration",
+      "title": "Kind",
+      "type": "string"
+    },
+    "spec": {
+      "$ref": "#/$defs/_MigrationSpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "spec"
+  ],
+  "title": "Migration",
+  "type": "object"
+}

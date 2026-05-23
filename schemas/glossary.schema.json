@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "_GlossaryException": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "_GlossaryException",
+      "type": "object"
+    },
+    "_GlossarySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "exceptions": {
+          "items": {
+            "$ref": "#/$defs/_GlossaryException"
+          },
+          "title": "Exceptions",
+          "type": "array"
+        },
+        "terms": {
+          "items": {
+            "$ref": "#/$defs/_GlossaryTerm"
+          },
+          "title": "Terms",
+          "type": "array"
+        }
+      },
+      "title": "_GlossarySpec",
+      "type": "object"
+    },
+    "_GlossaryTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical": {
+          "title": "Canonical",
+          "type": "string"
+        },
+        "forbidden": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden",
+          "type": "array"
+        },
+        "scope": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Scope",
+          "type": "array"
+        },
+        "severity": {
+          "default": "warn",
+          "enum": [
+            "error",
+            "warn",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canonical"
+      ],
+      "title": "_GlossaryTerm",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agent-readiness.io/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "Glossary",
+      "title": "Kind",
+      "type": "string"
+    },
+    "spec": {
+      "$ref": "#/$defs/_GlossarySpec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "spec"
+  ],
+  "title": "Glossary",
+  "type": "object"
+}
