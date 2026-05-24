@@ -2,14 +2,18 @@ from agent_readiness_insights_protocol.ontology.types import (
     ActionType,
     FunctionType,
     IntentType,
+    InterfaceClaim,
     InterfaceType,
     Lifecycle,
     LifecycleState,
+    LinkInstance,
     LinkType,
+    ObjectInstance,
     ObjectType,
 )
 
 __all__ = [
     "ObjectType", "LinkType", "InterfaceType", "FunctionType", "ActionType", "IntentType",
+    "ObjectInstance", "LinkInstance", "InterfaceClaim",
     "Lifecycle", "LifecycleState",
 ]

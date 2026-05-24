@@ -72,7 +72,27 @@ class IntentType(_OntologyBase):
     kind: Literal["IntentType"]
 
 
+class ObjectInstance(_OntologyBase):
+    kind: Literal["ObjectInstance"]
+    lifecycle: Lifecycle
+
+
+class LinkInstance(_OntologyBase):
+    kind: Literal["LinkInstance"]
+    lifecycle: Lifecycle
+
+
+class InterfaceClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    interface: str
+    satisfaction: Literal["proposed", "ratified", "pending", "failing"]
+    last_checked: str
+    reason: str | None = None
+    proof_refs: list[str] = Field(default_factory=list)
+
+
 __all__ = [
     "ObjectType", "LinkType", "InterfaceType", "FunctionType", "ActionType", "IntentType",
+    "ObjectInstance", "LinkInstance", "InterfaceClaim",
     "Lifecycle", "LifecycleState",
 ]
