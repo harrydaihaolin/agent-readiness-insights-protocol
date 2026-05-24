@@ -120,6 +120,55 @@ class TestRule:
         restored = from_json(Rule, s)
         assert restored == rule
 
+    def test_applies_when_defaults_to_none(self):
+        """Rules without an applies_when block default to 'always applies'."""
+        rule = Rule(
+            id="x",
+            pillar=Pillar.FLOW,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+        )
+        assert rule.applies_when is None
+
+    def test_applies_when_accepts_v1_predicates(self):
+        """The two v1 predicates round-trip through serialisation."""
+        rule = Rule(
+            id="x",
+            pillar=Pillar.FEEDBACK,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+            applies_when={
+                "any_language_detected": True,
+                "languages_in": ["python", "rust"],
+            },
+        )
+        assert rule.applies_when == {
+            "any_language_detected": True,
+            "languages_in": ["python", "rust"],
+        }
+        restored = from_json(Rule, to_json(rule))
+        assert restored == rule
+
+    def test_applies_when_accepts_unknown_keys_at_protocol_level(self):
+        """Schema permits arbitrary keys; engine decides semantics.
+
+        The protocol's job is to allow rules pinned ahead of the engine
+        to validate against the schema. The engine's job is to apply
+        closed-world semantics (unknown keys → predicate false). This
+        split keeps future predicate additions a one-sided change.
+        """
+        rule = Rule(
+            id="x",
+            pillar=Pillar.FLOW,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+            applies_when={"future_predicate_v9": "anything"},
+        )
+        assert rule.applies_when == {"future_predicate_v9": "anything"}
+
     def test_match_discriminated_union(self):
         # YAML-style dict with `type` key chooses the right variant
         rule = Rule.model_validate(

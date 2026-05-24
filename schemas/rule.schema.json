@@ -768,6 +768,20 @@
       "description": "Structured deterministic action \u2014 the agent's instruction for what to change, where, and how. Required for ``rules_version >= 2``. Carries optional ``preconditions`` and ``context_probe`` blocks so the engine can gate emission and substitute repo signals into ``{variable}`` placeholders.",
       "title": "Action"
     },
+    "applies_when": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional selector that gates whether the rule runs against a given repo. AND-combined over its keys; an empty mapping or missing field means 'always applies'. v1 predicates: ``any_language_detected: bool`` and ``languages_in: list[str]``. Unknown predicate keys evaluate to false in the engine (closed-world) so a rule pack pinned ahead of the engine cannot silently enable new predicates the engine doesn't yet know about. Added in protocol 0.6.0; requires agent-readiness >= 2.8.0 to be honoured.",
+      "title": "Applies When"
+    },
     "explanation": {
       "default": "",
       "description": "Why this rule predicts an agent failure mode.",
