@@ -39,6 +39,7 @@ class Pillar(str, Enum):
     FEEDBACK = "feedback"
     FLOW = "flow"
     SAFETY = "safety"
+    ONTOLOGY = "ontology"
 
 
 class Severity(str, Enum):
