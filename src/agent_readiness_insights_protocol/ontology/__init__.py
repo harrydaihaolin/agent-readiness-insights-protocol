@@ -1,3 +1,8 @@
+from agent_readiness_insights_protocol.ontology.bootstrap import (
+    Ambiguity,
+    Proposal,
+    ProposalEnvelope,
+)
 from agent_readiness_insights_protocol.ontology.types import (
     ActionType,
     FunctionType,
@@ -19,4 +24,5 @@ __all__ = [
     "ObjectInstance", "LinkInstance", "InterfaceClaim",
     "Lifecycle", "LifecycleState",
     "IntentLedgerEntry", "IntentStepStatus",
+    "Proposal", "Ambiguity", "ProposalEnvelope",
 ]
