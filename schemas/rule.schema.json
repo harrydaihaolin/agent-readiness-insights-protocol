@@ -528,7 +528,8 @@
         "cognitive_load",
         "feedback",
         "flow",
-        "safety"
+        "safety",
+        "ontology"
       ],
       "title": "Pillar",
       "type": "string"
