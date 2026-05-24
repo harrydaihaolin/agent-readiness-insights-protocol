@@ -91,8 +91,29 @@ class InterfaceClaim(BaseModel):
     proof_refs: list[str] = Field(default_factory=list)
 
 
+class IntentStepStatus(str, Enum):
+    PENDING = "pending"
+    IN_FLIGHT = "in_flight"
+    COMMITTED = "committed"
+    FAILED = "failed"
+    ROLLED_BACK = "rolled_back"
+    SKIPPED = "skipped"
+
+
+class IntentLedgerEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    intent_id: str
+    step_id: str
+    status: IntentStepStatus
+    started_at: str
+    ended_at: str | None = None
+    observed_world_state_hash: str | None = None
+    error_message: str | None = None
+
+
 __all__ = [
     "ObjectType", "LinkType", "InterfaceType", "FunctionType", "ActionType", "IntentType",
     "ObjectInstance", "LinkInstance", "InterfaceClaim",
     "Lifecycle", "LifecycleState",
+    "IntentLedgerEntry", "IntentStepStatus",
 ]
