@@ -21,7 +21,7 @@ class LifecycleState(str, Enum):
 
 
 class Lifecycle(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
     state: LifecycleState
     proposed_by: str
     proposed_at: str
@@ -36,7 +36,7 @@ class Lifecycle(BaseModel):
             if self.markers:
                 raise ValueError(f"Cannot ratify with unresolved markers: {self.markers}")
             if not self.ratified_by or not self.ratified_at:
-                raise ValueError("Ratified atoms require ratified_by and ratified_at")
+                raise ValueError("Ratified atoms require ratified_by and ratified_at to be set")
         return self
 
 
