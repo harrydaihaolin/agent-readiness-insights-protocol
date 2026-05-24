@@ -3,6 +3,11 @@ from agent_readiness_insights_protocol.ontology.bootstrap import (
     Proposal,
     ProposalEnvelope,
 )
+from agent_readiness_insights_protocol.ontology.drift import (
+    DriftDelta,
+    DriftKind,
+    DriftReport,
+)
 from agent_readiness_insights_protocol.ontology.types import (
     ActionType,
     FunctionType,
@@ -25,4 +30,5 @@ __all__ = [
     "Lifecycle", "LifecycleState",
     "IntentLedgerEntry", "IntentStepStatus",
     "Proposal", "Ambiguity", "ProposalEnvelope",
+    "DriftReport", "DriftDelta", "DriftKind",
 ]
