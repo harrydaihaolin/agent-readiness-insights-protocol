@@ -518,6 +518,20 @@ class Rule(BaseModel):
             "Surfaced under each item in the friction report."
         ),
     )
+    applies_when: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Optional selector that gates whether the rule runs against a "
+            "given repo. AND-combined over its keys; an empty mapping or "
+            "missing field means 'always applies'. v1 predicates: "
+            "``any_language_detected: bool`` and ``languages_in: "
+            "list[str]``. Unknown predicate keys evaluate to false in the "
+            "engine (closed-world) so a rule pack pinned ahead of the "
+            "engine cannot silently enable new predicates the engine "
+            "doesn't yet know about. Added in protocol 0.6.0; requires "
+            "agent-readiness >= 2.8.0 to be honoured."
+        ),
+    )
     provenance: str = Field(
         description=(
             "Attribution string identifying the upstream origin of this "
