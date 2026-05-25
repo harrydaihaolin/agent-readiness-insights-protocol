@@ -800,6 +800,11 @@ class _RepoEntry(BaseModel):
 class _WorkspaceManifestSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     exemplar: str
+    # M2 ontology rollout: the umbrella now derives its repo list from
+    # `ontology/instances/Repo/*.yaml` rather than enumerating each entry
+    # inline. `repos_source` is the path to that directory, relative to
+    # the manifest root. When set, `repos` may be empty.
+    repos_source: str | None = None
     repos: list[_RepoEntry] = Field(default_factory=list)
     answers: list[_AnswerSchema] = Field(default_factory=list)
 
