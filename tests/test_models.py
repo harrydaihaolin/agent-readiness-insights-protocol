@@ -207,6 +207,23 @@ class TestRule:
         )
         assert rule.namespace == "validation"
 
+    def test_namespace_accepts_inference(self):
+        """Added in protocol 0.10.0 for Bundle C — the inference register
+        holds rules whose findings are derived facts from the ontology
+        graph (matched by the engine's ``ontology_inference`` private
+        matcher) rather than direct file scans."""
+        rule = Rule(
+            id="x",
+            pillar=Pillar.ONTOLOGY,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+            namespace="inference",
+        )
+        assert rule.namespace == "inference"
+        restored = from_json(Rule, to_json(rule))
+        assert restored == rule
+
     def test_namespace_rejects_unknown_value(self):
         """Closed-world Literal: arbitrary strings are rejected at parse time."""
         with pytest.raises(ValidationError):
@@ -216,7 +233,7 @@ class TestRule:
                 title="x",
                 match=FileSizeMatch(),
                 provenance="agent-readiness/x",
-                namespace="inference",
+                namespace="reasoning",
             )
 
     def test_match_discriminated_union(self):

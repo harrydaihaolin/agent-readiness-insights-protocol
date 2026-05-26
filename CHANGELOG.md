@@ -1,3 +1,21 @@
+## 0.10.0 (2026-05-26)
+
+### Added
+- `Rule.namespace` literal widened from `Literal["schema", "validation"]` to
+  `Literal["schema", "validation", "inference"]`. The new ``inference`` value
+  registers ontology-pillar rules whose findings are derived facts from the
+  workspace ontology graph (matched by the engine's ``ontology_inference``
+  private matcher and the ``agent_readiness.ontology.reasoning`` forward
+  chainer that ship in agent-readiness v3.3.0) rather than direct file
+  scans. See ``docs/superpowers/plans/2026-05-26-bundle-c-ontology-reasoning.md``
+  in ``agent-readiness-research`` for the rollout plan.
+
+### Migration
+- Backwards-compatible literal widening; rules using ``schema`` / ``validation``
+  / unset continue to validate unchanged. Consumers with exhaustive matches
+  on the previous literal should add an ``inference`` arm.
+- Re-pin to ``>=0.10.0,<0.11.0`` to opt into the ``inference`` value.
+
 ## 0.8.0 (2026-05-24)
 
 ### Added
