@@ -14,6 +14,8 @@ from agent_readiness_insights_protocol import (
     RULES_VERSION_MIN_SUPPORTED,
     AppendToFileAction,
     AppendToFileFix,
+    Assumption,
+    Clarification,
     CompositeMatch,
     ContextProbe,
     ContextProbeKind,
@@ -24,6 +26,7 @@ from agent_readiness_insights_protocol import (
     EvaluateResponse,
     FileSizeMatch,
     Finding,
+    Gap,
     HealthResponse,
     InsertAfterAction,
     InsertAfterFix,
@@ -920,3 +923,159 @@ class TestFixPrompt:
         )
         restored = from_json(Finding, to_json(f))
         assert restored.fix_prompt == "rendered body"
+
+
+# ---------------------------------------------------------------------------
+# Bundle B: Gap / Clarification / Assumption + confidence on Rule / Finding
+# ---------------------------------------------------------------------------
+
+
+class TestGap:
+    def test_minimal_gap_has_documented_defaults(self):
+        gap = Gap(
+            id="gap-001",
+            kind="ambiguous_object_type",
+            detail="Two candidate Object Types could satisfy this finding.",
+        )
+        assert gap.severity == "medium"
+        assert gap.resolved is False
+        assert gap.candidate_resolutions == []
+        assert gap.agent_session is None
+        assert gap.timestamp is None
+
+    def test_gap_with_full_payload_round_trips(self):
+        gap = Gap(
+            id="gap-002",
+            kind="missing_manifest_field",
+            detail="pyproject.toml has no [project.scripts] table.",
+            candidate_resolutions=["add scripts.x = 'pkg.cli:main'"],
+            severity="high",
+            agent_session="claude-session-abc",
+            timestamp="2026-05-26T20:30:00Z",
+        )
+        assert gap.candidate_resolutions == [
+            "add scripts.x = 'pkg.cli:main'"
+        ]
+        assert gap.severity == "high"
+        assert gap.agent_session == "claude-session-abc"
+        restored = from_json(Gap, to_json(gap))
+        assert restored == gap
+
+    def test_gap_rejects_unknown_severity(self):
+        with pytest.raises(ValidationError):
+            Gap(id="x", kind="x", detail="x", severity="critical")
+
+    def test_gap_rejects_extra_fields(self):
+        """``extra='forbid'`` keeps the gap surface honest."""
+        with pytest.raises(ValidationError):
+            Gap(
+                id="x",
+                kind="x",
+                detail="x",
+                future_field="x",  # type: ignore[call-arg]
+            )
+
+
+class TestClarification:
+    def test_minimal_clarification(self):
+        c = Clarification(
+            id="clar-001",
+            question="Which interface should the Repo satisfy?",
+        )
+        assert c.options == []
+        assert c.context_path is None
+        assert c.resolved is False
+
+    def test_clarification_with_options_round_trips(self):
+        c = Clarification(
+            id="clar-002",
+            question="Pick a candidate Object Type",
+            options=["Repo", "Library", "Protocol"],
+            context_path="ontology/instances/Repo/x.yaml",
+        )
+        assert c.options == ["Repo", "Library", "Protocol"]
+        assert c.context_path == "ontology/instances/Repo/x.yaml"
+        restored = from_json(Clarification, to_json(c))
+        assert restored == c
+
+
+class TestAssumption:
+    def test_minimal_assumption(self):
+        a = Assumption(
+            id="assume-001",
+            assumption="The repo is a Python library, not a CLI.",
+            justification="No [project.scripts] table and no bin/ directory.",
+        )
+        assert a.expires_after is None
+        assert a.agent_session is None
+
+    def test_assumption_with_expiry_round_trips(self):
+        a = Assumption(
+            id="assume-002",
+            assumption="Treat ontology/ as authoritative.",
+            justification="Workspace declared has_ontology: true.",
+            expires_after="2026-12-31T00:00:00Z",
+        )
+        assert a.expires_after == "2026-12-31T00:00:00Z"
+        restored = from_json(Assumption, to_json(a))
+        assert restored == a
+
+
+class TestRuleConfidence:
+    """Per-rule ``confidence`` drives ``apply_top_action`` branching."""
+
+    def test_confidence_defaults_to_medium_for_new_rules(self):
+        """Default 'medium' so rule authors must opt in to 'high'."""
+        rule = Rule.model_validate(_v2_min_rule_dict())
+        assert rule.confidence == "medium"
+
+    def test_confidence_accepts_high(self):
+        rule = Rule.model_validate(_v2_min_rule_dict(confidence="high"))
+        assert rule.confidence == "high"
+        restored = from_json(Rule, to_json(rule))
+        assert restored == rule
+
+    def test_confidence_accepts_low(self):
+        rule = Rule.model_validate(_v2_min_rule_dict(confidence="low"))
+        assert rule.confidence == "low"
+
+    def test_confidence_rejects_unknown_value(self):
+        with pytest.raises(ValidationError):
+            Rule.model_validate(_v2_min_rule_dict(confidence="certain"))
+
+
+class TestFindingConfidence:
+    def test_finding_confidence_defaults_to_none(self):
+        """Engine populates this from Rule.confidence; protocol default is None.
+
+        ``None`` means "rule did not declare a confidence" — callers
+        should treat as equivalent to ``medium`` for branching.
+        """
+        finding = Finding(
+            rule_id="x",
+            pillar=Pillar.FLOW,
+            severity=Severity.WARN,
+            message="x",
+        )
+        assert finding.confidence is None
+
+    def test_finding_confidence_round_trips(self):
+        finding = Finding(
+            rule_id="x",
+            pillar=Pillar.FLOW,
+            severity=Severity.WARN,
+            message="x",
+            confidence="high",
+        )
+        restored = from_json(Finding, to_json(finding))
+        assert restored.confidence == "high"
+
+    def test_finding_confidence_rejects_unknown(self):
+        with pytest.raises(ValidationError):
+            Finding(
+                rule_id="x",
+                pillar=Pillar.FLOW,
+                severity=Severity.WARN,
+                message="x",
+                confidence="certain",
+            )

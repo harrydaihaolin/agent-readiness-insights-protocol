@@ -12,7 +12,9 @@ from .models import (
     AppendToFileFix,
     # Workspace-starter manifest schemas (spec 2026-05-22).
     ArchRule,
+    Assumption,
     Boundaries,
+    Clarification,
     CommandInMakefileMatch,
     CompositeMatch,
     ContextProbe,
@@ -25,6 +27,7 @@ from .models import (
     FileSizeMatch,
     Finding,
     FixTemplate,
+    Gap,
     Glossary,
     HealthResponse,
     InsertAfterAction,
@@ -54,7 +57,7 @@ from .models import (
 from .serialization import from_json, to_json
 from .version import PROTOCOL_VERSION, RULES_VERSION, RULES_VERSION_MIN_SUPPORTED
 
-__version__ = "0.8.3"
+__version__ = "0.9.0"
 
 __all__ = [
     "__version__",
@@ -90,6 +93,9 @@ __all__ = [
     "Rule",
     "Insight",
     "Finding",
+    "Gap",
+    "Clarification",
+    "Assumption",
     "SearchHit",
     "SearchRequest",
     "SearchResponse",

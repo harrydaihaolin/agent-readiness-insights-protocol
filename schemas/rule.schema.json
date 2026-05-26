@@ -783,6 +783,17 @@
       "description": "Optional selector that gates whether the rule runs against a given repo. AND-combined over its keys; an empty mapping or missing field means 'always applies'. v1 predicates: ``any_language_detected: bool`` and ``languages_in: list[str]``. Unknown predicate keys evaluate to false in the engine (closed-world) so a rule pack pinned ahead of the engine cannot silently enable new predicates the engine doesn't yet know about. Added in protocol 0.6.0; requires agent-readiness >= 2.8.0 to be honoured.",
       "title": "Applies When"
     },
+    "confidence": {
+      "default": "medium",
+      "description": "How confident the rule author is that its auto-fix is unambiguously correct for matching repos. Drives ``apply_top_action`` branching in agent-readiness >= 3.2: ``high`` applies the fix as today, ``medium`` returns a request-for-confirmation envelope (the MCP layer's ``confirm_apply`` tool completes the round-trip), ``low`` records a gap instead of mutating. Default is ``medium`` so rule authors must opt in to ``high`` deliberately; the existing built-in rule set was audited and bulk-tagged ``high`` once apply branching shipped. Per-rule, not per-finding \u2014 every finding produced by a rule inherits the rule's confidence; auto-inference of confidence from scanner signals is future work. Added in protocol 0.9.0.",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
     "explanation": {
       "default": "",
       "description": "Why this rule predicts an agent failure mode.",
