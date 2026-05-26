@@ -54,7 +54,7 @@ from .models import (
 from .serialization import from_json, to_json
 from .version import PROTOCOL_VERSION, RULES_VERSION, RULES_VERSION_MIN_SUPPORTED
 
-__version__ = "0.8.2"
+__version__ = "0.8.3"
 
 __all__ = [
     "__version__",
