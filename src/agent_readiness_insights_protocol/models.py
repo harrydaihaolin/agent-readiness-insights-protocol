@@ -548,6 +548,24 @@ class Rule(BaseModel):
             "Added in protocol 0.8.3."
         ),
     )
+    confidence: Literal["high", "medium", "low"] = Field(
+        default="medium",
+        description=(
+            "How confident the rule author is that its auto-fix is "
+            "unambiguously correct for matching repos. Drives "
+            "``apply_top_action`` branching in agent-readiness >= 3.2: "
+            "``high`` applies the fix as today, ``medium`` returns a "
+            "request-for-confirmation envelope (the MCP layer's "
+            "``confirm_apply`` tool completes the round-trip), ``low`` "
+            "records a gap instead of mutating. Default is ``medium`` so "
+            "rule authors must opt in to ``high`` deliberately; the "
+            "existing built-in rule set was audited and bulk-tagged "
+            "``high`` once apply branching shipped. Per-rule, not "
+            "per-finding — every finding produced by a rule inherits the "
+            "rule's confidence; auto-inference of confidence from scanner "
+            "signals is future work. Added in protocol 0.9.0."
+        ),
+    )
     provenance: str = Field(
         description=(
             "Attribution string identifying the upstream origin of this "
@@ -653,6 +671,198 @@ class Finding(BaseModel):
             "friction item so a user can paste it into Cursor / Claude Code "
             "without leaving the report."
         ),
+    )
+    confidence: Literal["high", "medium", "low"] | None = Field(
+        default=None,
+        description=(
+            "Confidence value propagated from the rule that produced this "
+            "finding. ``None`` for findings produced by rules whose "
+            "``rules_version`` pre-dates v0.9.0, or by engines that don't "
+            "know about the field — callers should treat ``None`` as "
+            "equivalent to ``medium`` for branching purposes. Added in "
+            "protocol 0.9.0."
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Gap-aware models (Bundle B of the 2026-05-26 ontology-driven-agent design)
+# ---------------------------------------------------------------------------
+
+
+class Gap(BaseModel):
+    """A gap captured by an agent that recognised it should not confidently proceed.
+
+    Persists to ``.agent-readiness/gaps.jsonl`` in the workspace root
+    (append-only, file-locked). Surfaced as ``Finding`` instances by the
+    ``ontology.gaps_unresolved`` rule on the next ``agent-readiness scan``,
+    so unresolved gaps cost the workspace score until a human reviews
+    them.
+
+    Added in protocol 0.9.0.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(
+        description=(
+            "Stable, locally-unique gap id. Recommended format: "
+            "``gap-<unix-ts>-<8-hex>`` produced by the engine's "
+            "``agent_readiness.gaps.record_gap`` helper."
+        ),
+    )
+    kind: str = Field(
+        description=(
+            "Free-form classification of what the agent couldn't resolve, "
+            "e.g. ``ambiguous_object_type``, ``missing_manifest_field``, "
+            "``low_confidence_top_action``. Not a closed enum — agents "
+            "should pick descriptive snake_case strings."
+        ),
+    )
+    detail: str = Field(
+        description="One-paragraph human-readable description of the gap.",
+    )
+    candidate_resolutions: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Optional list of candidate fixes the agent considered but "
+            "couldn't pick between. Surfaced to the reviewer in "
+            "``agent-readiness gap list``."
+        ),
+    )
+    severity: Literal["low", "medium", "high"] = Field(
+        default="medium",
+        description=(
+            "Agent's self-assessed urgency. Maps to the severity of the "
+            "``Finding`` emitted by ``ontology.gaps_unresolved``."
+        ),
+    )
+    resolved: bool = Field(
+        default=False,
+        description=(
+            "``False`` on insertion; flipped ``True`` by "
+            "``agent-readiness gap resolve <id>``. Unresolved gaps "
+            "surface as findings; resolved gaps remain in the JSONL "
+            "for audit but no longer cost score."
+        ),
+    )
+    agent_session: str | None = Field(
+        default=None,
+        description=(
+            "Optional opaque session id from the agent that recorded "
+            "the gap. Lets a reviewer trace a gap back to a specific "
+            "agent transcript."
+        ),
+    )
+    timestamp: str | None = Field(
+        default=None,
+        description=(
+            "ISO-8601 UTC timestamp when the gap was recorded. The "
+            "writer sets this if absent on insert."
+        ),
+    )
+
+
+class Clarification(BaseModel):
+    """A question the agent surfaced because it couldn't decide on its own.
+
+    Fire-and-forget in v1 of the gap-aware protocol (the design defers
+    blocking semantics to a later revision). Persisted alongside ``Gap``
+    in ``.agent-readiness/gaps.jsonl`` with a distinct ``kind``
+    discriminator at the JSONL level so the engine can demux on read.
+
+    Added in protocol 0.9.0.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(
+        description=(
+            "Stable, locally-unique clarification id, recommended format "
+            "``clar-<unix-ts>-<8-hex>``."
+        ),
+    )
+    question: str = Field(
+        description=(
+            "The clarification question, phrased for a human reviewer."
+        ),
+    )
+    options: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Optional shortlist of candidate answers the agent considered."
+        ),
+    )
+    context_path: str | None = Field(
+        default=None,
+        description=(
+            "Optional repo-relative path the question is grounded in, so "
+            "a reviewer can open the right file when answering."
+        ),
+    )
+    resolved: bool = Field(
+        default=False,
+        description=(
+            "``False`` on insertion. Currently no CLI subcommand resolves "
+            "a clarification — they're informational and a reviewer can "
+            "delete the line by hand or mark resolved out-of-band."
+        ),
+    )
+    agent_session: str | None = Field(
+        default=None,
+        description="Optional opaque session id from the recording agent.",
+    )
+    timestamp: str | None = Field(
+        default=None,
+        description="ISO-8601 UTC timestamp; writer sets if absent.",
+    )
+
+
+class Assumption(BaseModel):
+    """An assumption the agent recorded so future agents can audit reasoning.
+
+    Lighter-weight than ``Gap``: assumptions don't block and don't cost
+    score. They surface in ``agent-readiness gap list`` so a reviewer
+    can audit them and rebut any that no longer hold.
+
+    Added in protocol 0.9.0.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(
+        description=(
+            "Stable, locally-unique assumption id, recommended format "
+            "``assume-<unix-ts>-<8-hex>``."
+        ),
+    )
+    assumption: str = Field(
+        description=(
+            "What the agent decided to assume, phrased declaratively "
+            "(e.g. \"The repo is a Python library, not a CLI\")."
+        ),
+    )
+    justification: str = Field(
+        description=(
+            "Why the assumption is reasonable in this context — typically "
+            "the signal(s) the agent observed."
+        ),
+    )
+    expires_after: str | None = Field(
+        default=None,
+        description=(
+            "Optional ISO-8601 UTC timestamp after which the assumption "
+            "should be re-verified. Useful for time-bounded heuristics "
+            "(e.g. \"this manifest pin is OK until 2026-12-31\")."
+        ),
+    )
+    agent_session: str | None = Field(
+        default=None,
+        description="Optional opaque session id from the recording agent.",
+    )
+    timestamp: str | None = Field(
+        default=None,
+        description="ISO-8601 UTC timestamp; writer sets if absent.",
     )
 
 
