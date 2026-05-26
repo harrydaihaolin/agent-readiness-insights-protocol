@@ -533,6 +533,21 @@ class Rule(BaseModel):
             "agent-readiness >= 2.8.0 to be honoured."
         ),
     )
+    namespace: Literal["schema", "validation"] | None = Field(
+        default=None,
+        description=(
+            "Optional sub-pillar register for finer-grained categorisation. "
+            "Currently used by the ``ontology`` pillar to split rules into "
+            "declarative (``schema`` — \"does the workspace declare X?\") and "
+            "prescriptive (``validation`` — \"do the declarations hold "
+            "together?\") registers, mirroring the Ontology Layer split. "
+            "Other pillars may opt in later; ``None`` means the rule sits "
+            "at pillar level only. Namespace does not affect scoring or "
+            "filtering today — consumers (gap-aware MCP tools, future "
+            "ontology inference reasoner) read it as pass-through metadata. "
+            "Added in protocol 0.8.3."
+        ),
+    )
     provenance: str = Field(
         description=(
             "Attribution string identifying the upstream origin of this "

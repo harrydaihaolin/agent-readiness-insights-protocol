@@ -169,6 +169,53 @@ class TestRule:
         )
         assert rule.applies_when == {"future_predicate_v9": "anything"}
 
+    def test_namespace_defaults_to_none(self):
+        """Rules without an explicit namespace default to None (pillar-level only)."""
+        rule = Rule(
+            id="x",
+            pillar=Pillar.ONTOLOGY,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+        )
+        assert rule.namespace is None
+
+    def test_namespace_accepts_schema(self):
+        rule = Rule(
+            id="x",
+            pillar=Pillar.ONTOLOGY,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+            namespace="schema",
+        )
+        assert rule.namespace == "schema"
+        restored = from_json(Rule, to_json(rule))
+        assert restored == rule
+
+    def test_namespace_accepts_validation(self):
+        rule = Rule(
+            id="x",
+            pillar=Pillar.ONTOLOGY,
+            title="x",
+            match=FileSizeMatch(),
+            provenance="agent-readiness/x",
+            namespace="validation",
+        )
+        assert rule.namespace == "validation"
+
+    def test_namespace_rejects_unknown_value(self):
+        """Closed-world Literal: arbitrary strings are rejected at parse time."""
+        with pytest.raises(ValidationError):
+            Rule(
+                id="x",
+                pillar=Pillar.ONTOLOGY,
+                title="x",
+                match=FileSizeMatch(),
+                provenance="agent-readiness/x",
+                namespace="inference",
+            )
+
     def test_match_discriminated_union(self):
         # YAML-style dict with `type` key chooses the right variant
         rule = Rule.model_validate(
