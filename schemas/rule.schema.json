@@ -877,6 +877,23 @@
       ],
       "title": "Match"
     },
+    "namespace": {
+      "anyOf": [
+        {
+          "enum": [
+            "schema",
+            "validation"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional sub-pillar register for finer-grained categorisation. Currently used by the ``ontology`` pillar to split rules into declarative (``schema`` \u2014 \"does the workspace declare X?\") and prescriptive (``validation`` \u2014 \"do the declarations hold together?\") registers, mirroring the Ontology Layer split. Other pillars may opt in later; ``None`` means the rule sits at pillar level only. Namespace does not affect scoring or filtering today \u2014 consumers (gap-aware MCP tools, future ontology inference reasoner) read it as pass-through metadata. Added in protocol 0.8.3.",
+      "title": "Namespace"
+    },
     "pillar": {
       "$ref": "#/$defs/Pillar"
     },
