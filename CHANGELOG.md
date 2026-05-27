@@ -1,3 +1,39 @@
+## 0.11.0 (2026-05-26)
+
+### Added
+- New `dashboard` module shipping the wire models for the live dashboard
+  (Bundle D, agent-readiness scan-and-view SSE):
+  - **15 SSE event types** as a discriminated union on the ``event``
+    field: lifecycle (``scan.queued``, ``scan.started``,
+    ``scan.completed``, ``scan.exited``), per-repo (``repo.queued``,
+    ``repo.scan.started``, ``repo.evaluator.tick``,
+    ``repo.finding.added``, ``repo.scan.completed``,
+    ``repo.scan.failed``), workspace rollup
+    (``workspace.score.tick``), prompts (``prompt.requested``,
+    ``prompt.answered``, ``prompt.expired``), and the optional
+    ``log.line`` tail. Re-exported as ``SSEEvent``.
+  - **6 prompt payload types** as a discriminated union on the
+    ``type`` field: ``ClassifyPromptPayload``,
+    ``MembersPromptPayload``, ``UmbrellaPromptPayload``,
+    ``TopActionPromptPayload``, ``RatifyPromptPayload``,
+    ``ClarifyPromptPayload``. Re-exported as ``PromptPayload``.
+  - **6 matching prompt answer types** (``ClassifyAnswer``, ...,
+    ``ClarifyAnswer``) re-exported as ``PromptAnswer``;
+    ``PromptDefaultAction`` is an alias since the scanner's
+    per-rule fallback IS the answer it would apply on its own.
+  - ``PromptRecord`` (one line of ``<scan_dir>/prompts.jsonl``,
+    three event kinds — ``requested`` / ``answered`` / ``expired``).
+  - ``WorkspaceScanSnapshot`` (response shape for
+    ``GET /api/scans/<id>/snapshot`` — lets a reconnecting browser
+    paint without replaying the full ``events.jsonl``).
+- See ``agent-readiness-research/docs/superpowers/specs/
+  2026-05-26-dashboard-mode-design.md`` for the full design (§ 6 SSE
+  schema, § 7 HTTP surface, § 9 prompt model).
+
+### Migration
+- Purely additive — no existing model changed. Consumers can pin to
+  ``>=0.11.0,<0.12.0`` to opt into the dashboard types.
+
 ## 0.10.0 (2026-05-26)
 
 ### Added
