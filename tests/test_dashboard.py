@@ -1,0 +1,592 @@
+"""Tests for the live-dashboard wire models (Bundle D, protocol v0.11.0).
+
+Covers:
+
+- Discriminated-union parsing for ``PromptPayload`` / ``PromptAnswer`` /
+  ``SSEEvent`` (the three places where a wrong ``type`` / ``event``
+  would silently fall through if the discriminator wasn't wired).
+- ``extra="forbid"`` on every model — unknown fields reject at load time.
+- ``PromptRecord`` round-trips three event kinds with the right
+  conditional fields populated.
+- ``WorkspaceScanSnapshot`` serializes and rehydrates losslessly.
+- Bounds validators (`progress_pct`, `overall_score`, `confidence`).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+from pydantic import TypeAdapter, ValidationError
+
+from agent_readiness_insights_protocol import (
+    ClarifyAnswer,
+    ClarifyPromptPayload,
+    ClassifyAnswer,
+    ClassifyOption,
+    ClassifyPromptPayload,
+    LogLineEvent,
+    MembersAnswer,
+    MembersCandidate,
+    MembersPromptPayload,
+    PromptAnswer,
+    PromptAnsweredEvent,
+    PromptDefaultAction,
+    PromptExpiredEvent,
+    PromptPayload,
+    PromptRecord,
+    PromptRequestedEvent,
+    PromptType,
+    RatifyAnswer,
+    RatifyPromptPayload,
+    RepoEvaluatorTickEvent,
+    RepoFindingAddedEvent,
+    RepoFindingCounts,
+    RepoFindingSummary,
+    RepoQueuedEvent,
+    RepoScanCompletedEvent,
+    RepoScanFailedEvent,
+    RepoScanStartedEvent,
+    ScanChild,
+    ScanCompletedEvent,
+    ScanExitedEvent,
+    ScanQueuedEvent,
+    ScanStartedEvent,
+    SSEEvent,
+    TopActionAnswer,
+    TopActionPromptPayload,
+    UmbrellaAnswer,
+    UmbrellaPromptPayload,
+    WorkspaceScanSnapshot,
+    WorkspaceScoreTickEvent,
+)
+
+# Use a fixed timestamp everywhere so JSON round-trip assertions are stable.
+NOW = datetime(2026, 5, 26, 22, 30, 0, tzinfo=timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# PromptType — sanity
+# ---------------------------------------------------------------------------
+
+
+def test_prompt_type_literal_is_exactly_six_kinds():
+    """Adding/removing a prompt kind is a contract change. Asserting
+    the closed set catches accidental drift on either side of the pipe."""
+    import typing
+    members = set(typing.get_args(PromptType))
+    assert members == {
+        "classify",
+        "members",
+        "umbrella",
+        "topaction",
+        "ratify",
+        "clarify",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Prompt payload discriminated union
+# ---------------------------------------------------------------------------
+
+
+PromptPayloadAdapter = TypeAdapter(PromptPayload)
+
+
+@pytest.mark.parametrize(
+    "payload_dict,expected_cls",
+    [
+        (
+            {
+                "type": "classify",
+                "options": [{"id": "a", "label": "A", "confidence": 0.8}],
+                "allow_freeform": False,
+            },
+            ClassifyPromptPayload,
+        ),
+        (
+            {
+                "type": "members",
+                "candidates": [
+                    {
+                        "id": "repo-1",
+                        "name": "agent-readiness",
+                        "path": "/tmp/x",
+                        "detected_type": "single_repo",
+                    },
+                ],
+                "preselected": ["repo-1"],
+            },
+            MembersPromptPayload,
+        ),
+        (
+            {
+                "type": "umbrella",
+                "candidates": [{"id": "u1", "path": "/x/ontology"}],
+                "preselected_id": "u1",
+            },
+            UmbrellaPromptPayload,
+        ),
+        (
+            {
+                "type": "topaction",
+                "check_id": "ci.tests_in_workflow",
+                "action": {"kind": "create_file", "path": ".github/x.yml"},
+                "verify": {"command": "rg .", "description": "x"},
+                "fix_hint": "do it",
+            },
+            TopActionPromptPayload,
+        ),
+        (
+            {
+                "type": "ratify",
+                "finding_id": "f-001",
+                "suggested_action": "accept",
+                "payload": {"foo": "bar"},
+            },
+            RatifyPromptPayload,
+        ),
+        (
+            {
+                "type": "clarify",
+                "question": "Which monorepo path?",
+                "suggested_answers": ["/a", "/b"],
+                "allow_freeform": True,
+            },
+            ClarifyPromptPayload,
+        ),
+    ],
+)
+def test_prompt_payload_union_dispatches_on_type(payload_dict, expected_cls):
+    parsed = PromptPayloadAdapter.validate_python(payload_dict)
+    assert isinstance(parsed, expected_cls)
+
+
+def test_prompt_payload_unknown_type_rejects():
+    with pytest.raises(ValidationError):
+        PromptPayloadAdapter.validate_python({"type": "nope", "x": 1})
+
+
+def test_prompt_payload_extra_field_rejects():
+    with pytest.raises(ValidationError):
+        PromptPayloadAdapter.validate_python({
+            "type": "members",
+            "candidates": [],
+            "preselected": [],
+            "extra_garbage": "no",
+        })
+
+
+def test_classify_option_confidence_bounds():
+    with pytest.raises(ValidationError):
+        ClassifyOption(id="x", label="X", confidence=1.5)
+    with pytest.raises(ValidationError):
+        ClassifyOption(id="x", label="X", confidence=-0.1)
+
+
+# ---------------------------------------------------------------------------
+# Prompt answer discriminated union
+# ---------------------------------------------------------------------------
+
+
+PromptAnswerAdapter = TypeAdapter(PromptAnswer)
+
+
+@pytest.mark.parametrize(
+    "answer_dict,expected_cls",
+    [
+        ({"type": "classify", "option_id": "a"}, ClassifyAnswer),
+        ({"type": "members", "included": ["r1", "r2"]}, MembersAnswer),
+        ({"type": "umbrella", "manifest_id": "m1"}, UmbrellaAnswer),
+        ({"type": "topaction", "decision": "apply"}, TopActionAnswer),
+        ({"type": "ratify", "decision": "open_pr"}, RatifyAnswer),
+        ({"type": "clarify", "freeform": "blah"}, ClarifyAnswer),
+    ],
+)
+def test_prompt_answer_union_dispatches_on_type(answer_dict, expected_cls):
+    parsed = PromptAnswerAdapter.validate_python(answer_dict)
+    assert isinstance(parsed, expected_cls)
+
+
+def test_topaction_decision_rejects_show_diff():
+    """`show_diff` is a UI affordance, NOT a terminal decision —
+    see § 6.2 and § 7.2 of the design doc."""
+    with pytest.raises(ValidationError):
+        TopActionAnswer(decision="show_diff")
+
+
+def test_ratify_decision_rejects_unknown():
+    with pytest.raises(ValidationError):
+        RatifyAnswer(decision="maybe")
+
+
+def test_prompt_default_action_is_prompt_answer_alias():
+    """Default-action lines on the wire use the same Pydantic shape as
+    a user-supplied answer — they ARE the answer the scanner would
+    apply if the user never clicked."""
+    da: PromptDefaultAction = TopActionAnswer(decision="skip")
+    assert da.decision == "skip"
+
+
+# ---------------------------------------------------------------------------
+# SSE event discriminated union — exhaustively cover every event kind
+# ---------------------------------------------------------------------------
+
+
+SSEEventAdapter = TypeAdapter(SSEEvent)
+
+
+def _ev_kwargs(**overrides):
+    kw = {"seq": 1, "at": NOW}
+    kw.update(overrides)
+    return kw
+
+
+def test_sse_event_union_dispatches_on_event_field():
+    cases = [
+        (
+            ScanQueuedEvent(
+                workspace_path="/x",
+                children=[ScanChild(id="r1", name="r1", path="/x/r1")],
+                total=1,
+                **_ev_kwargs(),
+            ),
+            "scan.queued",
+            ScanQueuedEvent,
+        ),
+        (
+            ScanStartedEvent(started_at=NOW, **_ev_kwargs(seq=2)),
+            "scan.started",
+            ScanStartedEvent,
+        ),
+        (
+            ScanCompletedEvent(
+                overall_score=82.5,
+                pillar_scores={"feedback": 70.0},
+                top_action={"check_id": "x"},
+                **_ev_kwargs(seq=20),
+            ),
+            "scan.completed",
+            ScanCompletedEvent,
+        ),
+        (
+            ScanExitedEvent(source="button", **_ev_kwargs(seq=21)),
+            "scan.exited",
+            ScanExitedEvent,
+        ),
+        (
+            RepoQueuedEvent(repo_id="r1", **_ev_kwargs(seq=3)),
+            "repo.queued",
+            RepoQueuedEvent,
+        ),
+        (
+            RepoScanStartedEvent(repo_id="r1", started_at=NOW, **_ev_kwargs(seq=4)),
+            "repo.scan.started",
+            RepoScanStartedEvent,
+        ),
+        (
+            RepoEvaluatorTickEvent(
+                repo_id="r1",
+                evaluator_id="ci.x",
+                progress_pct=42.0,
+                **_ev_kwargs(seq=5),
+            ),
+            "repo.evaluator.tick",
+            RepoEvaluatorTickEvent,
+        ),
+        (
+            RepoFindingAddedEvent(
+                repo_id="r1",
+                finding=RepoFindingSummary(
+                    rule_id="ci.tests_in_workflow",
+                    pillar="feedback",
+                    severity="warn",
+                    message="add tests",
+                ),
+                **_ev_kwargs(seq=6),
+            ),
+            "repo.finding.added",
+            RepoFindingAddedEvent,
+        ),
+        (
+            RepoScanCompletedEvent(
+                repo_id="r1",
+                score=89.0,
+                pillar_scores={"safety": 92.0},
+                finding_counts=RepoFindingCounts(warn=2, error=0, not_measured=1),
+                completed_at=NOW,
+                **_ev_kwargs(seq=7),
+            ),
+            "repo.scan.completed",
+            RepoScanCompletedEvent,
+        ),
+        (
+            RepoScanFailedEvent(repo_id="r1", error="boom", **_ev_kwargs(seq=8)),
+            "repo.scan.failed",
+            RepoScanFailedEvent,
+        ),
+        (
+            WorkspaceScoreTickEvent(
+                overall_score=80.0,
+                pillar_scores={"feedback": 70.0},
+                delta=1.5,
+                **_ev_kwargs(seq=9),
+            ),
+            "workspace.score.tick",
+            WorkspaceScoreTickEvent,
+        ),
+        (
+            PromptRequestedEvent(
+                prompt_id="p-1",
+                blocking=True,
+                payload=MembersPromptPayload(
+                    candidates=[
+                        MembersCandidate(
+                            id="r1",
+                            name="r1",
+                            path="/x",
+                            detected_type="single_repo",
+                        ),
+                    ],
+                    preselected=["r1"],
+                ),
+                default_action=MembersAnswer(included=["r1"]),
+                **_ev_kwargs(seq=10),
+            ),
+            "prompt.requested",
+            PromptRequestedEvent,
+        ),
+        (
+            PromptAnsweredEvent(
+                prompt_id="p-1",
+                answer=MembersAnswer(included=["r1", "r2"]),
+                source="browser",
+                **_ev_kwargs(seq=11),
+            ),
+            "prompt.answered",
+            PromptAnsweredEvent,
+        ),
+        (
+            PromptExpiredEvent(
+                prompt_id="p-2",
+                default_action=ClassifyAnswer(option_id="a"),
+                **_ev_kwargs(seq=12),
+            ),
+            "prompt.expired",
+            PromptExpiredEvent,
+        ),
+        (
+            LogLineEvent(
+                repo_id="r1",
+                level="info",
+                message="loading rules",
+                **_ev_kwargs(seq=13),
+            ),
+            "log.line",
+            LogLineEvent,
+        ),
+    ]
+
+    for ev_obj, expected_event, expected_cls in cases:
+        # Round-trip through dict so the discriminator does its job.
+        parsed = SSEEventAdapter.validate_python(ev_obj.model_dump(mode="json"))
+        assert isinstance(parsed, expected_cls)
+        assert parsed.event == expected_event
+        assert parsed.seq == ev_obj.seq
+
+
+def test_sse_event_count_is_exactly_15_kinds():
+    """Catches accidental addition / removal of an event class without
+    a corresponding spec change. Walks the typing.Union args of the
+    annotated discriminated union directly — no Pydantic internals."""
+    import typing
+
+    import agent_readiness_insights_protocol.dashboard as d
+
+    # SSEEvent is Annotated[Union[...15 classes...], Field(discriminator=...)]
+    # typing.get_args returns (Union[...], Field(...))
+    # typing.get_args on the Union returns the 15 leaf classes.
+    annotated_args = typing.get_args(d.SSEEvent)
+    union_type = annotated_args[0]
+    leaf_classes = typing.get_args(union_type)
+    assert len(leaf_classes) == 15
+
+
+def test_sse_event_unknown_event_rejects():
+    with pytest.raises(ValidationError):
+        SSEEventAdapter.validate_python({"seq": 1, "at": NOW, "event": "totally.fake"})
+
+
+def test_sse_event_extra_field_rejects():
+    with pytest.raises(ValidationError):
+        SSEEventAdapter.validate_python({
+            "seq": 1,
+            "at": NOW,
+            "event": "repo.queued",
+            "repo_id": "r1",
+            "rogue_field": True,
+        })
+
+
+def test_progress_pct_bounds():
+    with pytest.raises(ValidationError):
+        RepoEvaluatorTickEvent(
+            repo_id="r1",
+            evaluator_id="x",
+            progress_pct=101.0,
+            **_ev_kwargs(),
+        )
+
+
+def test_overall_score_bounds():
+    with pytest.raises(ValidationError):
+        ScanCompletedEvent(
+            overall_score=120.0,
+            pillar_scores={},
+            **_ev_kwargs(),
+        )
+
+
+# ---------------------------------------------------------------------------
+# PromptRecord — three event kinds with conditional fields
+# ---------------------------------------------------------------------------
+
+
+def test_prompt_record_requested_has_payload_and_default():
+    rec = PromptRecord(
+        seq=1,
+        event="requested",
+        prompt_id="p-001",
+        at=NOW,
+        blocking=True,
+        timeout_s=30,
+        payload=ClassifyPromptPayload(
+            options=[ClassifyOption(id="m", label="monorepo", confidence=0.9)],
+        ),
+        default_action=ClassifyAnswer(option_id="m"),
+    )
+    assert rec.event == "requested"
+    assert isinstance(rec.payload, ClassifyPromptPayload)
+    assert rec.answer is None
+    assert rec.source is None
+
+
+def test_prompt_record_answered_has_answer_and_source():
+    rec = PromptRecord(
+        seq=2,
+        event="answered",
+        prompt_id="p-001",
+        at=NOW,
+        answer=ClassifyAnswer(option_id="m"),
+        source="browser",
+    )
+    assert rec.event == "answered"
+    assert rec.payload is None
+    assert isinstance(rec.answer, ClassifyAnswer)
+    assert rec.source == "browser"
+
+
+def test_prompt_record_expired_has_default_only():
+    rec = PromptRecord(
+        seq=3,
+        event="expired",
+        prompt_id="p-002",
+        at=NOW,
+        default_action=TopActionAnswer(decision="skip"),
+    )
+    assert rec.event == "expired"
+    assert rec.answer is None
+    assert rec.payload is None
+    assert isinstance(rec.default_action, TopActionAnswer)
+
+
+def test_prompt_record_jsonl_roundtrip():
+    """One prompts.jsonl line round-trips losslessly."""
+    rec = PromptRecord(
+        seq=42,
+        event="answered",
+        prompt_id="p-xyz",
+        at=NOW,
+        answer=MembersAnswer(included=["r1", "r2"]),
+        source="browser",
+    )
+    line = rec.model_dump_json()
+    rec2 = PromptRecord.model_validate_json(line)
+    assert rec2 == rec
+
+
+# ---------------------------------------------------------------------------
+# WorkspaceScanSnapshot — paint without replaying
+# ---------------------------------------------------------------------------
+
+
+def test_workspace_scan_snapshot_minimal():
+    snap = WorkspaceScanSnapshot(
+        scan_id="abc123",
+        last_seq=0,
+        workspace_path="/x",
+        status="queued",
+    )
+    assert snap.mode_exit_requested is False
+    assert snap.children == []
+    assert snap.pending_prompts == []
+
+
+def test_workspace_scan_snapshot_full_roundtrip():
+    snap = WorkspaceScanSnapshot(
+        scan_id="abc123",
+        last_seq=42,
+        workspace_path="/x",
+        status="running",
+        started_at=NOW,
+        children=[
+            ScanChild(id="r1", name="rules", path="/x/r1"),
+            ScanChild(id="r2", name="mcp", path="/x/r2"),
+        ],
+        repo_states={"r1": "completed", "r2": "scanning"},
+        repo_scores={"r1": 89.0},
+        repo_finding_counts={
+            "r1": RepoFindingCounts(warn=2, error=0, not_measured=1),
+        },
+        overall_score=82.5,
+        pillar_scores={"feedback": 70.0, "safety": 92.0},
+        pending_prompts=[
+            PromptRecord(
+                seq=10,
+                event="requested",
+                prompt_id="p-1",
+                at=NOW,
+                blocking=False,
+                payload=ClarifyPromptPayload(question="?", suggested_answers=[]),
+                default_action=ClarifyAnswer(freeform="no answer"),
+            ),
+        ],
+        default_used_for=["p-old"],
+        mode_exit_requested=False,
+    )
+    blob = snap.model_dump_json()
+    rehydrated = WorkspaceScanSnapshot.model_validate_json(blob)
+    assert rehydrated == snap
+
+
+def test_workspace_scan_snapshot_exited_with_source():
+    snap = WorkspaceScanSnapshot(
+        scan_id="abc",
+        last_seq=99,
+        workspace_path="/x",
+        status="exited",
+        mode_exit_requested=True,
+        exit_source="button",
+    )
+    assert snap.exit_source == "button"
+
+
+def test_workspace_scan_snapshot_extra_field_rejects():
+    with pytest.raises(ValidationError):
+        WorkspaceScanSnapshot.model_validate({
+            "scan_id": "x",
+            "last_seq": 0,
+            "workspace_path": "/x",
+            "status": "queued",
+            "rogue": True,
+        })
