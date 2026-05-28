@@ -12,6 +12,7 @@ from .dashboard import (
     ClassifyAnswer,
     ClassifyOption,
     ClassifyPromptPayload,
+    EnumerationResult,
     LogLineEvent,
     MembersAnswer,
     MembersCandidate,
@@ -176,6 +177,7 @@ __all__ = [
     "PromptAnswer",
     "PromptDefaultAction",
     # Live dashboard onboarding wire models (Plan 1, protocol v0.12.0).
+    "EnumerationResult",
     "RepoCandidate",
     "ScanChild",
     "ScanQueuedEvent",

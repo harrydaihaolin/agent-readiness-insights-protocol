@@ -358,6 +358,17 @@ class RepoCandidate(BaseModel):
     last_commit: Optional[str] = None  # human-readable, e.g. "2 days ago"
 
 
+class EnumerationResult(BaseModel):
+    """What the git-aware enumerator returns. The flat list `repos` is sorted
+    by path (alphabetical) so the dashboard can render deterministically."""
+    model_config = ConfigDict(extra="forbid")
+    root: str
+    root_has_git: bool
+    repos: list[RepoCandidate]
+    directories_walked: int = Field(ge=0)
+    elapsed_ms: int = Field(ge=0)
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------

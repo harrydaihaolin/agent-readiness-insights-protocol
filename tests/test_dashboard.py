@@ -639,3 +639,42 @@ def test_repo_candidate_defaults_for_optional_fields():
     })
     assert minimal.language_guess is None
     assert minimal.last_commit is None
+
+
+def test_enumeration_result_round_trips():
+    from agent_readiness_insights_protocol import EnumerationResult, RepoCandidate
+
+    cand = RepoCandidate(
+        path="mle/projects/llm-eval",
+        name="llm-eval",
+        has_git=True,
+        has_readme=True,
+        has_pyproject=True,
+        has_package_json=False,
+        has_agents_md=False,
+        size_kb=4200,
+    )
+    result = EnumerationResult(
+        root="/Users/me/mle",
+        root_has_git=False,
+        repos=[cand],
+        directories_walked=142,
+        elapsed_ms=64,
+    )
+    assert result.repos[0].name == "llm-eval"
+    assert EnumerationResult.model_validate(result.model_dump()) == result
+
+
+def test_enumeration_result_rejects_negative_walk_counts():
+    """`directories_walked` and `elapsed_ms` must be non-negative — the
+    enumerator can't measure backwards."""
+    from agent_readiness_insights_protocol import EnumerationResult
+
+    with pytest.raises(ValidationError):
+        EnumerationResult(
+            root="/x", root_has_git=False, repos=[], directories_walked=-1, elapsed_ms=0,
+        )
+    with pytest.raises(ValidationError):
+        EnumerationResult(
+            root="/x", root_has_git=False, repos=[], directories_walked=0, elapsed_ms=-1,
+        )
