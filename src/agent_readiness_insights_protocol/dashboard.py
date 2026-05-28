@@ -421,6 +421,20 @@ class OnboardingState(BaseModel):
     created_at: datetime
 
 
+class OnboardingEnumeratedEvent(_BaseSSEEvent):
+    """Emitted once when the git-aware enumerator finishes walking root.
+
+    The dashboard's wizard subscribes from `/onboarding/<scan_id>` open;
+    this event drives the Detected step's KPI strip and seeds the repo
+    cards in the Pick step."""
+    event: Literal["onboarding.enumerated"] = "onboarding.enumerated"
+    directories_walked: int = Field(ge=0)
+    git_repos_found: int = Field(ge=0)
+    root_has_git: bool
+    repos: list[RepoCandidate]
+    elapsed_ms: int = Field(ge=0)
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
@@ -484,6 +498,8 @@ SSEEvent = Annotated[
         RepoScanFailedEvent,
         # workspace rollup
         WorkspaceScoreTickEvent,
+        # onboarding (plan 1, protocol v0.12.0)
+        OnboardingEnumeratedEvent,
         # prompts
         PromptRequestedEvent,
         PromptAnsweredEvent,

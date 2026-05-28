@@ -836,3 +836,56 @@ def test_onboarding_state_selection_is_optional_pre_commit():
         created_at=NOW,
     )
     assert state.selection is None
+
+
+def test_onboarding_enumerated_event_round_trips():
+    from agent_readiness_insights_protocol import (
+        OnboardingEnumeratedEvent,
+        RepoCandidate,
+    )
+
+    ev = OnboardingEnumeratedEvent(
+        seq=1,
+        at=NOW,
+        directories_walked=142,
+        git_repos_found=7,
+        root_has_git=False,
+        repos=[
+            RepoCandidate(
+                path="mle/projects/llm-eval",
+                name="llm-eval",
+                has_git=True,
+                has_readme=True,
+                has_pyproject=True,
+                has_package_json=False,
+                has_agents_md=False,
+                size_kb=4200,
+            ),
+        ],
+        elapsed_ms=64,
+    )
+    assert ev.event == "onboarding.enumerated"
+    assert ev.git_repos_found == 7
+    assert OnboardingEnumeratedEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_enumerated_event_dispatches_through_sseevent_union():
+    """The discriminator is the `event` field — must route a raw dict to
+    OnboardingEnumeratedEvent without ambiguity."""
+    from agent_readiness_insights_protocol import (
+        OnboardingEnumeratedEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.enumerated",
+        "seq": 1,
+        "at": NOW.isoformat(),
+        "directories_walked": 142,
+        "git_repos_found": 7,
+        "root_has_git": False,
+        "repos": [],
+        "elapsed_ms": 64,
+    })
+    assert isinstance(parsed, OnboardingEnumeratedEvent)
