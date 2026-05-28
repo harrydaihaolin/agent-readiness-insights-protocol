@@ -1007,3 +1007,10 @@ def test_onboarding_reconfigured_event_dispatches_through_sseevent_union():
         "previous_revision": 1,
     })
     assert isinstance(parsed, OnboardingReconfiguredEvent)
+
+
+def test_package_version_is_0_12_0():
+    """Plan 1 of the dashboard-onboarding bundle ships as 0.12.0."""
+    import agent_readiness_insights_protocol
+
+    assert agent_readiness_insights_protocol.__version__ == "0.12.0"
