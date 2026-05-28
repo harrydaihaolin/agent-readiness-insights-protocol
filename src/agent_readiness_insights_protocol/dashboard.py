@@ -333,6 +333,140 @@ class WorkspaceScoreTickEvent(_BaseSSEEvent):
 
 
 # ---------------------------------------------------------------------------
+# Onboarding wire models (spec 2026-05-27)
+#
+# Emitted before the scan starts: the enumerator finds nested git repos, the
+# classifier suggests a workspace type, the user picks repos in the dashboard
+# wizard, and the worker pool launches. Persisted to ``<scan_dir>/onboarding.json``
+# so reconfigure can restore the previous selection.
+# ---------------------------------------------------------------------------
+
+
+class RepoCandidate(BaseModel):
+    """One candidate repo the enumerator surfaced. Rendered as a card in the
+    dashboard's pick-repos step."""
+    model_config = ConfigDict(extra="forbid")
+    path: str
+    name: str
+    has_git: bool
+    has_readme: bool
+    has_pyproject: bool
+    has_package_json: bool
+    has_agents_md: bool
+    size_kb: int = Field(ge=0)
+    language_guess: Optional[str] = None
+    last_commit: Optional[str] = None  # human-readable, e.g. "2 days ago"
+
+
+class EnumerationResult(BaseModel):
+    """What the git-aware enumerator returns. The flat list `repos` is sorted
+    by path (alphabetical) so the dashboard can render deterministically."""
+    model_config = ConfigDict(extra="forbid")
+    root: str
+    root_has_git: bool
+    repos: list[RepoCandidate]
+    directories_walked: int = Field(ge=0)
+    elapsed_ms: int = Field(ge=0)
+
+
+WorkspaceType = Literal["single_repo", "monorepo", "workspace"]
+ClassificationConfidence = Literal["high", "medium", "low"]
+
+
+class OnboardingClassification(BaseModel):
+    """The rule-based classifier's suggestion. The user can override in the
+    Detected wizard page via the 'Switch type' link."""
+    model_config = ConfigDict(extra="forbid")
+    suggested_type: WorkspaceType
+    confidence: ClassificationConfidence
+    rationale: str  # one-line human-readable explanation
+
+
+class InspectResult(BaseModel):
+    """Return shape of the `inspect(path)` MCP tool and CLI subcommand.
+
+    Composes the raw enumeration with the classifier's suggestion so the
+    skill/agent can decide which scan tool (`scan_repo` / `scan_monorepo` /
+    `scan_workspace`) to call next in a single round-trip."""
+    model_config = ConfigDict(extra="forbid")
+    enumeration: EnumerationResult
+    classification: OnboardingClassification
+
+
+class OnboardingSelection(BaseModel):
+    """What the user committed in the wizard's Pick repos / Start step.
+
+    `revision` is 1-indexed — incremented each time the user clicks Start
+    (initial commit = 1, after reconfigure = 2, etc.). Lets debuggers map
+    results back to the config that produced them."""
+    model_config = ConfigDict(extra="forbid")
+    type: WorkspaceType
+    selected_paths: list[str]
+    revision: int = Field(ge=1)
+    committed_at: datetime
+
+
+class OnboardingState(BaseModel):
+    """On-disk shape of ``<scan_dir>/onboarding.json``.
+
+    Single source of truth for the wizard. Lets a reconnecting browser
+    paint the wizard from snapshot and lets Reconfigure restore the
+    previous selection."""
+    model_config = ConfigDict(extra="forbid")
+    scan_id: str
+    committed_type: WorkspaceType  # what the user (or tool name) committed
+    enumeration: EnumerationResult
+    classification: OnboardingClassification
+    selection: Optional[OnboardingSelection] = None  # null until first Start
+    created_at: datetime
+
+
+class OnboardingEnumeratedEvent(_BaseSSEEvent):
+    """Emitted once when the git-aware enumerator finishes walking root.
+
+    The dashboard's wizard subscribes from `/onboarding/<scan_id>` open;
+    this event drives the Detected step's KPI strip and seeds the repo
+    cards in the Pick step."""
+    event: Literal["onboarding.enumerated"] = "onboarding.enumerated"
+    directories_walked: int = Field(ge=0)
+    git_repos_found: int = Field(ge=0)
+    root_has_git: bool
+    repos: list[RepoCandidate]
+    elapsed_ms: int = Field(ge=0)
+
+
+class OnboardingClassifiedEvent(_BaseSSEEvent):
+    """Emitted immediately after `OnboardingEnumeratedEvent` once the
+    rule-based classifier runs. The dashboard uses this to fill the
+    'Suggested classification' card on the Detected page."""
+    event: Literal["onboarding.classified"] = "onboarding.classified"
+    suggested_type: WorkspaceType
+    confidence: ClassificationConfidence
+    rationale: str
+
+
+class OnboardingCommittedEvent(_BaseSSEEvent):
+    """Emitted when the user clicks Start in the wizard. The worker pool
+    consumes this and begins scanning `selected_paths`. The dashboard
+    transitions from /onboarding/<scan_id> to /live/<scan_id>."""
+    event: Literal["onboarding.committed"] = "onboarding.committed"
+    type: WorkspaceType
+    selected_paths: list[str]
+    revision: int = Field(ge=1)
+
+
+class OnboardingReconfiguredEvent(_BaseSSEEvent):
+    """Emitted when the user clicks Reconfigure on the live view. The server
+    has cancelled all worker subprocesses and deleted live.json + results/*;
+    `onboarding.json` is preserved so the wizard can resume from the
+    previous selection.
+
+    Browser response: route to /onboarding/<scan_id>, resume at Pick step."""
+    event: Literal["onboarding.reconfigured"] = "onboarding.reconfigured"
+    previous_revision: int = Field(ge=1)
+
+
+# ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
 
@@ -395,6 +529,11 @@ SSEEvent = Annotated[
         RepoScanFailedEvent,
         # workspace rollup
         WorkspaceScoreTickEvent,
+        # onboarding (plan 1, protocol v0.12.0)
+        OnboardingEnumeratedEvent,
+        OnboardingClassifiedEvent,
+        OnboardingCommittedEvent,
+        OnboardingReconfiguredEvent,
         # prompts
         PromptRequestedEvent,
         PromptAnsweredEvent,

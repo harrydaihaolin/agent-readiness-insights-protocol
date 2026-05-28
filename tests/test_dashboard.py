@@ -395,21 +395,31 @@ def test_sse_event_union_dispatches_on_event_field():
         assert parsed.seq == ev_obj.seq
 
 
-def test_sse_event_count_is_exactly_15_kinds():
+def test_sse_event_count_is_exactly_19_kinds():
     """Catches accidental addition / removal of an event class without
     a corresponding spec change. Walks the typing.Union args of the
-    annotated discriminated union directly — no Pydantic internals."""
+    annotated discriminated union directly — no Pydantic internals.
+
+    19 = 15 (Bundle D dashboard mode) + 4 (Plan 1 onboarding flow):
+    onboarding.{enumerated,classified,committed,reconfigured}.
+    """
     import typing
 
     import agent_readiness_insights_protocol.dashboard as d
 
-    # SSEEvent is Annotated[Union[...15 classes...], Field(discriminator=...)]
-    # typing.get_args returns (Union[...], Field(...))
-    # typing.get_args on the Union returns the 15 leaf classes.
     annotated_args = typing.get_args(d.SSEEvent)
     union_type = annotated_args[0]
     leaf_classes = typing.get_args(union_type)
-    assert len(leaf_classes) == 15
+    assert len(leaf_classes) == 19
+
+    # Belt-and-braces: assert the four new onboarding events are present.
+    leaf_names = {c.__name__ for c in leaf_classes}
+    assert {
+        "OnboardingEnumeratedEvent",
+        "OnboardingClassifiedEvent",
+        "OnboardingCommittedEvent",
+        "OnboardingReconfiguredEvent",
+    }.issubset(leaf_names)
 
 
 def test_sse_event_unknown_event_rejects():
@@ -590,3 +600,417 @@ def test_workspace_scan_snapshot_extra_field_rejects():
             "status": "queued",
             "rogue": True,
         })
+
+
+# ---------------------------------------------------------------------------
+# Onboarding wire models (spec 2026-05-27)
+# ---------------------------------------------------------------------------
+
+
+def test_repo_candidate_round_trips_and_forbids_extras():
+    from agent_readiness_insights_protocol import RepoCandidate
+
+    payload = {
+        "path": "mle/projects/llm-eval",
+        "name": "llm-eval",
+        "has_git": True,
+        "has_readme": True,
+        "has_pyproject": True,
+        "has_package_json": False,
+        "has_agents_md": False,
+        "language_guess": "Python",
+        "size_kb": 4200,
+        "last_commit": "2 days ago",
+    }
+    parsed = RepoCandidate.model_validate(payload)
+    assert parsed.path == "mle/projects/llm-eval"
+    assert parsed.has_git is True
+    assert parsed.size_kb == 4200
+    # round-trip
+    assert RepoCandidate.model_validate(parsed.model_dump()) == parsed
+    # extra="forbid"
+    with pytest.raises(ValidationError):
+        RepoCandidate.model_validate({**payload, "rogue": 1})
+
+
+def test_repo_candidate_defaults_for_optional_fields():
+    """`last_commit` is optional (a brand-new repo has none); `language_guess` too."""
+    from agent_readiness_insights_protocol import RepoCandidate
+
+    minimal = RepoCandidate.model_validate({
+        "path": "mle/scratch",
+        "name": "scratch",
+        "has_git": False,
+        "has_readme": False,
+        "has_pyproject": False,
+        "has_package_json": False,
+        "has_agents_md": False,
+        "size_kb": 0,
+    })
+    assert minimal.language_guess is None
+    assert minimal.last_commit is None
+
+
+def test_enumeration_result_round_trips():
+    from agent_readiness_insights_protocol import EnumerationResult, RepoCandidate
+
+    cand = RepoCandidate(
+        path="mle/projects/llm-eval",
+        name="llm-eval",
+        has_git=True,
+        has_readme=True,
+        has_pyproject=True,
+        has_package_json=False,
+        has_agents_md=False,
+        size_kb=4200,
+    )
+    result = EnumerationResult(
+        root="/Users/me/mle",
+        root_has_git=False,
+        repos=[cand],
+        directories_walked=142,
+        elapsed_ms=64,
+    )
+    assert result.repos[0].name == "llm-eval"
+    assert EnumerationResult.model_validate(result.model_dump()) == result
+
+
+def test_enumeration_result_rejects_negative_walk_counts():
+    """`directories_walked` and `elapsed_ms` must be non-negative — the
+    enumerator can't measure backwards."""
+    from agent_readiness_insights_protocol import EnumerationResult
+
+    with pytest.raises(ValidationError):
+        EnumerationResult(
+            root="/x", root_has_git=False, repos=[], directories_walked=-1, elapsed_ms=0,
+        )
+    with pytest.raises(ValidationError):
+        EnumerationResult(
+            root="/x", root_has_git=False, repos=[], directories_walked=0, elapsed_ms=-1,
+        )
+
+
+def test_onboarding_classification_accepts_three_types_only():
+    from agent_readiness_insights_protocol import OnboardingClassification
+
+    for t in ("single_repo", "monorepo", "workspace"):
+        cls = OnboardingClassification(
+            suggested_type=t,
+            confidence="medium",
+            rationale="Looks like one.",
+        )
+        assert cls.suggested_type == t
+
+    with pytest.raises(ValidationError):
+        OnboardingClassification(
+            suggested_type="multi_repo",  # legacy term, not allowed
+            confidence="medium",
+            rationale="x",
+        )
+
+
+def test_onboarding_classification_confidence_is_closed_set():
+    from agent_readiness_insights_protocol import OnboardingClassification
+
+    for c in ("high", "medium", "low"):
+        OnboardingClassification(
+            suggested_type="workspace",
+            confidence=c,
+            rationale="x",
+        )
+
+    with pytest.raises(ValidationError):
+        OnboardingClassification(
+            suggested_type="workspace",
+            confidence="very_low",
+            rationale="x",
+        )
+
+
+def test_inspect_result_composes_enumeration_and_classification():
+    from agent_readiness_insights_protocol import (
+        EnumerationResult,
+        InspectResult,
+        OnboardingClassification,
+    )
+
+    enum = EnumerationResult(
+        root="/Users/me/mle",
+        root_has_git=False,
+        repos=[],
+        directories_walked=142,
+        elapsed_ms=64,
+    )
+    cls = OnboardingClassification(
+        suggested_type="workspace",
+        confidence="medium",
+        rationale="Root has no .git, 7 nested .git.",
+    )
+    ir = InspectResult(enumeration=enum, classification=cls)
+    assert ir.enumeration.elapsed_ms == 64
+    assert ir.classification.suggested_type == "workspace"
+    # Round-trip preserves both halves.
+    assert InspectResult.model_validate(ir.model_dump()) == ir
+
+
+def test_onboarding_selection_round_trips():
+    from agent_readiness_insights_protocol import OnboardingSelection
+
+    sel = OnboardingSelection(
+        type="workspace",
+        selected_paths=["mle/projects/llm-eval", "mle/projects/data-pipeline"],
+        revision=1,
+        committed_at=NOW,
+    )
+    round_tripped = OnboardingSelection.model_validate_json(sel.model_dump_json())
+    assert round_tripped == sel
+    assert round_tripped.revision == 1
+
+
+def test_onboarding_selection_revision_starts_at_one():
+    """Revisions are 1-indexed — revision 0 has no meaning (no commit yet =
+    no OnboardingSelection at all)."""
+    from agent_readiness_insights_protocol import OnboardingSelection
+
+    with pytest.raises(ValidationError):
+        OnboardingSelection(
+            type="workspace",
+            selected_paths=[],
+            revision=0,
+            committed_at=NOW,
+        )
+
+
+def test_onboarding_state_disk_format_round_trips():
+    from agent_readiness_insights_protocol import (
+        EnumerationResult,
+        OnboardingClassification,
+        OnboardingSelection,
+        OnboardingState,
+    )
+
+    state = OnboardingState(
+        scan_id="mle-b8e52a",
+        committed_type="workspace",
+        enumeration=EnumerationResult(
+            root="/Users/me/mle",
+            root_has_git=False,
+            repos=[],
+            directories_walked=142,
+            elapsed_ms=64,
+        ),
+        classification=OnboardingClassification(
+            suggested_type="workspace",
+            confidence="medium",
+            rationale="x",
+        ),
+        selection=OnboardingSelection(
+            type="workspace",
+            selected_paths=["mle/projects/llm-eval"],
+            revision=1,
+            committed_at=NOW,
+        ),
+        created_at=NOW,
+    )
+    # Disk persistence: dump to JSON, reload exactly.
+    blob = state.model_dump_json()
+    rehydrated = OnboardingState.model_validate_json(blob)
+    assert rehydrated == state
+
+
+def test_onboarding_state_selection_is_optional_pre_commit():
+    """Before the user hits Start, `selection` is None — enumeration and
+    classification are still set, but no commit yet."""
+    from agent_readiness_insights_protocol import (
+        EnumerationResult,
+        OnboardingClassification,
+        OnboardingState,
+    )
+
+    state = OnboardingState(
+        scan_id="mle-b8e52a",
+        committed_type="workspace",
+        enumeration=EnumerationResult(
+            root="/Users/me/mle",
+            root_has_git=False,
+            repos=[],
+            directories_walked=142,
+            elapsed_ms=64,
+        ),
+        classification=OnboardingClassification(
+            suggested_type="workspace",
+            confidence="medium",
+            rationale="x",
+        ),
+        selection=None,
+        created_at=NOW,
+    )
+    assert state.selection is None
+
+
+def test_onboarding_enumerated_event_round_trips():
+    from agent_readiness_insights_protocol import (
+        OnboardingEnumeratedEvent,
+        RepoCandidate,
+    )
+
+    ev = OnboardingEnumeratedEvent(
+        seq=1,
+        at=NOW,
+        directories_walked=142,
+        git_repos_found=7,
+        root_has_git=False,
+        repos=[
+            RepoCandidate(
+                path="mle/projects/llm-eval",
+                name="llm-eval",
+                has_git=True,
+                has_readme=True,
+                has_pyproject=True,
+                has_package_json=False,
+                has_agents_md=False,
+                size_kb=4200,
+            ),
+        ],
+        elapsed_ms=64,
+    )
+    assert ev.event == "onboarding.enumerated"
+    assert ev.git_repos_found == 7
+    assert OnboardingEnumeratedEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_enumerated_event_dispatches_through_sseevent_union():
+    """The discriminator is the `event` field — must route a raw dict to
+    OnboardingEnumeratedEvent without ambiguity."""
+    from agent_readiness_insights_protocol import (
+        OnboardingEnumeratedEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.enumerated",
+        "seq": 1,
+        "at": NOW.isoformat(),
+        "directories_walked": 142,
+        "git_repos_found": 7,
+        "root_has_git": False,
+        "repos": [],
+        "elapsed_ms": 64,
+    })
+    assert isinstance(parsed, OnboardingEnumeratedEvent)
+
+
+def test_onboarding_classified_event_round_trips():
+    from agent_readiness_insights_protocol import OnboardingClassifiedEvent
+
+    ev = OnboardingClassifiedEvent(
+        seq=2,
+        at=NOW,
+        suggested_type="workspace",
+        confidence="medium",
+        rationale="Root has no .git, 7 nested .git.",
+    )
+    assert ev.event == "onboarding.classified"
+    assert OnboardingClassifiedEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_classified_event_dispatches_through_sseevent_union():
+    from agent_readiness_insights_protocol import (
+        OnboardingClassifiedEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.classified",
+        "seq": 2,
+        "at": NOW.isoformat(),
+        "suggested_type": "workspace",
+        "confidence": "medium",
+        "rationale": "x",
+    })
+    assert isinstance(parsed, OnboardingClassifiedEvent)
+
+
+def test_onboarding_committed_event_round_trips():
+    from agent_readiness_insights_protocol import OnboardingCommittedEvent
+
+    ev = OnboardingCommittedEvent(
+        seq=3,
+        at=NOW,
+        type="workspace",
+        selected_paths=["mle/projects/llm-eval", "mle/projects/data-pipeline"],
+        revision=1,
+    )
+    assert ev.event == "onboarding.committed"
+    assert ev.revision == 1
+    assert OnboardingCommittedEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_committed_event_rejects_zero_revision():
+    """Same invariant as OnboardingSelection — revision is 1-indexed."""
+    from agent_readiness_insights_protocol import OnboardingCommittedEvent
+
+    with pytest.raises(ValidationError):
+        OnboardingCommittedEvent(
+            seq=3,
+            at=NOW,
+            type="workspace",
+            selected_paths=[],
+            revision=0,
+        )
+
+
+def test_onboarding_committed_event_dispatches_through_sseevent_union():
+    from agent_readiness_insights_protocol import (
+        OnboardingCommittedEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.committed",
+        "seq": 3,
+        "at": NOW.isoformat(),
+        "type": "workspace",
+        "selected_paths": ["a"],
+        "revision": 1,
+    })
+    assert isinstance(parsed, OnboardingCommittedEvent)
+
+
+def test_onboarding_reconfigured_event_round_trips():
+    from agent_readiness_insights_protocol import OnboardingReconfiguredEvent
+
+    ev = OnboardingReconfiguredEvent(
+        seq=99,
+        at=NOW,
+        previous_revision=1,
+    )
+    assert ev.event == "onboarding.reconfigured"
+    assert ev.previous_revision == 1
+    assert OnboardingReconfiguredEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_reconfigured_event_dispatches_through_sseevent_union():
+    from agent_readiness_insights_protocol import (
+        OnboardingReconfiguredEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.reconfigured",
+        "seq": 99,
+        "at": NOW.isoformat(),
+        "previous_revision": 1,
+    })
+    assert isinstance(parsed, OnboardingReconfiguredEvent)
+
+
+def test_package_version_is_0_12_0():
+    """Plan 1 of the dashboard-onboarding bundle ships as 0.12.0."""
+    import agent_readiness_insights_protocol
+
+    assert agent_readiness_insights_protocol.__version__ == "0.12.0"

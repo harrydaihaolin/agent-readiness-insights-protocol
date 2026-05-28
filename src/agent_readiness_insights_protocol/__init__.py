@@ -9,13 +9,23 @@ from __future__ import annotations
 from .dashboard import (
     ClarifyAnswer,
     ClarifyPromptPayload,
+    ClassificationConfidence,
     ClassifyAnswer,
     ClassifyOption,
     ClassifyPromptPayload,
+    EnumerationResult,
+    InspectResult,
     LogLineEvent,
     MembersAnswer,
     MembersCandidate,
     MembersPromptPayload,
+    OnboardingClassification,
+    OnboardingClassifiedEvent,
+    OnboardingCommittedEvent,
+    OnboardingEnumeratedEvent,
+    OnboardingReconfiguredEvent,
+    OnboardingSelection,
+    OnboardingState,
     PromptAnswer,
     PromptAnsweredEvent,
     PromptDefaultAction,
@@ -26,6 +36,7 @@ from .dashboard import (
     PromptType,
     RatifyAnswer,
     RatifyPromptPayload,
+    RepoCandidate,
     RepoEvaluatorTickEvent,
     RepoFindingAddedEvent,
     RepoFindingCounts,
@@ -47,6 +58,7 @@ from .dashboard import (
     UmbrellaPromptPayload,
     WorkspaceScanSnapshot,
     WorkspaceScoreTickEvent,
+    WorkspaceType,
 )
 from .models import (
     Action,
@@ -99,7 +111,7 @@ from .models import (
 from .serialization import from_json, to_json
 from .version import PROTOCOL_VERSION, RULES_VERSION, RULES_VERSION_MIN_SUPPORTED
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "__version__",
@@ -174,6 +186,19 @@ __all__ = [
     "ClarifyAnswer",
     "PromptAnswer",
     "PromptDefaultAction",
+    # Live dashboard onboarding wire models (Plan 1, protocol v0.12.0).
+    "ClassificationConfidence",
+    "EnumerationResult",
+    "InspectResult",
+    "OnboardingClassification",
+    "OnboardingClassifiedEvent",
+    "OnboardingCommittedEvent",
+    "OnboardingEnumeratedEvent",
+    "OnboardingReconfiguredEvent",
+    "OnboardingSelection",
+    "OnboardingState",
+    "RepoCandidate",
+    "WorkspaceType",
     "ScanChild",
     "ScanQueuedEvent",
     "ScanStartedEvent",
