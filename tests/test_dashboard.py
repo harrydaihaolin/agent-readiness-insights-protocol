@@ -590,3 +590,52 @@ def test_workspace_scan_snapshot_extra_field_rejects():
             "status": "queued",
             "rogue": True,
         })
+
+
+# ---------------------------------------------------------------------------
+# Onboarding wire models (spec 2026-05-27)
+# ---------------------------------------------------------------------------
+
+
+def test_repo_candidate_round_trips_and_forbids_extras():
+    from agent_readiness_insights_protocol import RepoCandidate
+
+    payload = {
+        "path": "mle/projects/llm-eval",
+        "name": "llm-eval",
+        "has_git": True,
+        "has_readme": True,
+        "has_pyproject": True,
+        "has_package_json": False,
+        "has_agents_md": False,
+        "language_guess": "Python",
+        "size_kb": 4200,
+        "last_commit": "2 days ago",
+    }
+    parsed = RepoCandidate.model_validate(payload)
+    assert parsed.path == "mle/projects/llm-eval"
+    assert parsed.has_git is True
+    assert parsed.size_kb == 4200
+    # round-trip
+    assert RepoCandidate.model_validate(parsed.model_dump()) == parsed
+    # extra="forbid"
+    with pytest.raises(ValidationError):
+        RepoCandidate.model_validate({**payload, "rogue": 1})
+
+
+def test_repo_candidate_defaults_for_optional_fields():
+    """`last_commit` is optional (a brand-new repo has none); `language_guess` too."""
+    from agent_readiness_insights_protocol import RepoCandidate
+
+    minimal = RepoCandidate.model_validate({
+        "path": "mle/scratch",
+        "name": "scratch",
+        "has_git": False,
+        "has_readme": False,
+        "has_pyproject": False,
+        "has_package_json": False,
+        "has_agents_md": False,
+        "size_kb": 0,
+    })
+    assert minimal.language_guess is None
+    assert minimal.last_commit is None

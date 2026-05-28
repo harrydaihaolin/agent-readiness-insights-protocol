@@ -333,6 +333,32 @@ class WorkspaceScoreTickEvent(_BaseSSEEvent):
 
 
 # ---------------------------------------------------------------------------
+# Onboarding wire models (spec 2026-05-27)
+#
+# Emitted before the scan starts: the enumerator finds nested git repos, the
+# classifier suggests a workspace type, the user picks repos in the dashboard
+# wizard, and the worker pool launches. Persisted to ``<scan_dir>/onboarding.json``
+# so reconfigure can restore the previous selection.
+# ---------------------------------------------------------------------------
+
+
+class RepoCandidate(BaseModel):
+    """One candidate repo the enumerator surfaced. Rendered as a card in the
+    dashboard's pick-repos step."""
+    model_config = ConfigDict(extra="forbid")
+    path: str
+    name: str
+    has_git: bool
+    has_readme: bool
+    has_pyproject: bool
+    has_package_json: bool
+    has_agents_md: bool
+    size_kb: int = Field(ge=0)
+    language_guess: Optional[str] = None
+    last_commit: Optional[str] = None  # human-readable, e.g. "2 days ago"
+
+
+# ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
 

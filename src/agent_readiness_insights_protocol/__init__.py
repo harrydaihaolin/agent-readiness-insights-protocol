@@ -26,6 +26,7 @@ from .dashboard import (
     PromptType,
     RatifyAnswer,
     RatifyPromptPayload,
+    RepoCandidate,
     RepoEvaluatorTickEvent,
     RepoFindingAddedEvent,
     RepoFindingCounts,
@@ -174,6 +175,8 @@ __all__ = [
     "ClarifyAnswer",
     "PromptAnswer",
     "PromptDefaultAction",
+    # Live dashboard onboarding wire models (Plan 1, protocol v0.12.0).
+    "RepoCandidate",
     "ScanChild",
     "ScanQueuedEvent",
     "ScanStartedEvent",
