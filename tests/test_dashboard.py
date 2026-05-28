@@ -968,3 +968,32 @@ def test_onboarding_committed_event_dispatches_through_sseevent_union():
         "revision": 1,
     })
     assert isinstance(parsed, OnboardingCommittedEvent)
+
+
+def test_onboarding_reconfigured_event_round_trips():
+    from agent_readiness_insights_protocol import OnboardingReconfiguredEvent
+
+    ev = OnboardingReconfiguredEvent(
+        seq=99,
+        at=NOW,
+        previous_revision=1,
+    )
+    assert ev.event == "onboarding.reconfigured"
+    assert ev.previous_revision == 1
+    assert OnboardingReconfiguredEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_reconfigured_event_dispatches_through_sseevent_union():
+    from agent_readiness_insights_protocol import (
+        OnboardingReconfiguredEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.reconfigured",
+        "seq": 99,
+        "at": NOW.isoformat(),
+        "previous_revision": 1,
+    })
+    assert isinstance(parsed, OnboardingReconfiguredEvent)

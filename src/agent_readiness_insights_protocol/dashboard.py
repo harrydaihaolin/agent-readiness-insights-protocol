@@ -455,6 +455,17 @@ class OnboardingCommittedEvent(_BaseSSEEvent):
     revision: int = Field(ge=1)
 
 
+class OnboardingReconfiguredEvent(_BaseSSEEvent):
+    """Emitted when the user clicks Reconfigure on the live view. The server
+    has cancelled all worker subprocesses and deleted live.json + results/*;
+    `onboarding.json` is preserved so the wizard can resume from the
+    previous selection.
+
+    Browser response: route to /onboarding/<scan_id>, resume at Pick step."""
+    event: Literal["onboarding.reconfigured"] = "onboarding.reconfigured"
+    previous_revision: int = Field(ge=1)
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
@@ -522,6 +533,7 @@ SSEEvent = Annotated[
         OnboardingEnumeratedEvent,
         OnboardingClassifiedEvent,
         OnboardingCommittedEvent,
+        OnboardingReconfiguredEvent,
         # prompts
         PromptRequestedEvent,
         PromptAnsweredEvent,
