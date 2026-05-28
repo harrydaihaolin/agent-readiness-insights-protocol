@@ -678,3 +678,66 @@ def test_enumeration_result_rejects_negative_walk_counts():
         EnumerationResult(
             root="/x", root_has_git=False, repos=[], directories_walked=0, elapsed_ms=-1,
         )
+
+
+def test_onboarding_classification_accepts_three_types_only():
+    from agent_readiness_insights_protocol import OnboardingClassification
+
+    for t in ("single_repo", "monorepo", "workspace"):
+        cls = OnboardingClassification(
+            suggested_type=t,
+            confidence="medium",
+            rationale="Looks like one.",
+        )
+        assert cls.suggested_type == t
+
+    with pytest.raises(ValidationError):
+        OnboardingClassification(
+            suggested_type="multi_repo",  # legacy term, not allowed
+            confidence="medium",
+            rationale="x",
+        )
+
+
+def test_onboarding_classification_confidence_is_closed_set():
+    from agent_readiness_insights_protocol import OnboardingClassification
+
+    for c in ("high", "medium", "low"):
+        OnboardingClassification(
+            suggested_type="workspace",
+            confidence=c,
+            rationale="x",
+        )
+
+    with pytest.raises(ValidationError):
+        OnboardingClassification(
+            suggested_type="workspace",
+            confidence="very_low",
+            rationale="x",
+        )
+
+
+def test_inspect_result_composes_enumeration_and_classification():
+    from agent_readiness_insights_protocol import (
+        EnumerationResult,
+        InspectResult,
+        OnboardingClassification,
+    )
+
+    enum = EnumerationResult(
+        root="/Users/me/mle",
+        root_has_git=False,
+        repos=[],
+        directories_walked=142,
+        elapsed_ms=64,
+    )
+    cls = OnboardingClassification(
+        suggested_type="workspace",
+        confidence="medium",
+        rationale="Root has no .git, 7 nested .git.",
+    )
+    ir = InspectResult(enumeration=enum, classification=cls)
+    assert ir.enumeration.elapsed_ms == 64
+    assert ir.classification.suggested_type == "workspace"
+    # Round-trip preserves both halves.
+    assert InspectResult.model_validate(ir.model_dump()) == ir

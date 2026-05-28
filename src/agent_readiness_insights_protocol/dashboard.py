@@ -369,6 +369,30 @@ class EnumerationResult(BaseModel):
     elapsed_ms: int = Field(ge=0)
 
 
+WorkspaceType = Literal["single_repo", "monorepo", "workspace"]
+ClassificationConfidence = Literal["high", "medium", "low"]
+
+
+class OnboardingClassification(BaseModel):
+    """The rule-based classifier's suggestion. The user can override in the
+    Detected wizard page via the 'Switch type' link."""
+    model_config = ConfigDict(extra="forbid")
+    suggested_type: WorkspaceType
+    confidence: ClassificationConfidence
+    rationale: str  # one-line human-readable explanation
+
+
+class InspectResult(BaseModel):
+    """Return shape of the `inspect(path)` MCP tool and CLI subcommand.
+
+    Composes the raw enumeration with the classifier's suggestion so the
+    skill/agent can decide which scan tool (`scan_repo` / `scan_monorepo` /
+    `scan_workspace`) to call next in a single round-trip."""
+    model_config = ConfigDict(extra="forbid")
+    enumeration: EnumerationResult
+    classification: OnboardingClassification
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
