@@ -889,3 +889,35 @@ def test_onboarding_enumerated_event_dispatches_through_sseevent_union():
         "elapsed_ms": 64,
     })
     assert isinstance(parsed, OnboardingEnumeratedEvent)
+
+
+def test_onboarding_classified_event_round_trips():
+    from agent_readiness_insights_protocol import OnboardingClassifiedEvent
+
+    ev = OnboardingClassifiedEvent(
+        seq=2,
+        at=NOW,
+        suggested_type="workspace",
+        confidence="medium",
+        rationale="Root has no .git, 7 nested .git.",
+    )
+    assert ev.event == "onboarding.classified"
+    assert OnboardingClassifiedEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_classified_event_dispatches_through_sseevent_union():
+    from agent_readiness_insights_protocol import (
+        OnboardingClassifiedEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.classified",
+        "seq": 2,
+        "at": NOW.isoformat(),
+        "suggested_type": "workspace",
+        "confidence": "medium",
+        "rationale": "x",
+    })
+    assert isinstance(parsed, OnboardingClassifiedEvent)

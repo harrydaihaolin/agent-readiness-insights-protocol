@@ -435,6 +435,16 @@ class OnboardingEnumeratedEvent(_BaseSSEEvent):
     elapsed_ms: int = Field(ge=0)
 
 
+class OnboardingClassifiedEvent(_BaseSSEEvent):
+    """Emitted immediately after `OnboardingEnumeratedEvent` once the
+    rule-based classifier runs. The dashboard uses this to fill the
+    'Suggested classification' card on the Detected page."""
+    event: Literal["onboarding.classified"] = "onboarding.classified"
+    suggested_type: WorkspaceType
+    confidence: ClassificationConfidence
+    rationale: str
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
@@ -500,6 +510,7 @@ SSEEvent = Annotated[
         WorkspaceScoreTickEvent,
         # onboarding (plan 1, protocol v0.12.0)
         OnboardingEnumeratedEvent,
+        OnboardingClassifiedEvent,
         # prompts
         PromptRequestedEvent,
         PromptAnsweredEvent,
