@@ -395,21 +395,31 @@ def test_sse_event_union_dispatches_on_event_field():
         assert parsed.seq == ev_obj.seq
 
 
-def test_sse_event_count_is_exactly_15_kinds():
+def test_sse_event_count_is_exactly_19_kinds():
     """Catches accidental addition / removal of an event class without
     a corresponding spec change. Walks the typing.Union args of the
-    annotated discriminated union directly — no Pydantic internals."""
+    annotated discriminated union directly — no Pydantic internals.
+
+    19 = 15 (Bundle D dashboard mode) + 4 (Plan 1 onboarding flow):
+    onboarding.{enumerated,classified,committed,reconfigured}.
+    """
     import typing
 
     import agent_readiness_insights_protocol.dashboard as d
 
-    # SSEEvent is Annotated[Union[...15 classes...], Field(discriminator=...)]
-    # typing.get_args returns (Union[...], Field(...))
-    # typing.get_args on the Union returns the 15 leaf classes.
     annotated_args = typing.get_args(d.SSEEvent)
     union_type = annotated_args[0]
     leaf_classes = typing.get_args(union_type)
-    assert len(leaf_classes) == 15
+    assert len(leaf_classes) == 19
+
+    # Belt-and-braces: assert the four new onboarding events are present.
+    leaf_names = {c.__name__ for c in leaf_classes}
+    assert {
+        "OnboardingEnumeratedEvent",
+        "OnboardingClassifiedEvent",
+        "OnboardingCommittedEvent",
+        "OnboardingReconfiguredEvent",
+    }.issubset(leaf_names)
 
 
 def test_sse_event_unknown_event_rejects():
