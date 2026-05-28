@@ -921,3 +921,50 @@ def test_onboarding_classified_event_dispatches_through_sseevent_union():
         "rationale": "x",
     })
     assert isinstance(parsed, OnboardingClassifiedEvent)
+
+
+def test_onboarding_committed_event_round_trips():
+    from agent_readiness_insights_protocol import OnboardingCommittedEvent
+
+    ev = OnboardingCommittedEvent(
+        seq=3,
+        at=NOW,
+        type="workspace",
+        selected_paths=["mle/projects/llm-eval", "mle/projects/data-pipeline"],
+        revision=1,
+    )
+    assert ev.event == "onboarding.committed"
+    assert ev.revision == 1
+    assert OnboardingCommittedEvent.model_validate(ev.model_dump()) == ev
+
+
+def test_onboarding_committed_event_rejects_zero_revision():
+    """Same invariant as OnboardingSelection — revision is 1-indexed."""
+    from agent_readiness_insights_protocol import OnboardingCommittedEvent
+
+    with pytest.raises(ValidationError):
+        OnboardingCommittedEvent(
+            seq=3,
+            at=NOW,
+            type="workspace",
+            selected_paths=[],
+            revision=0,
+        )
+
+
+def test_onboarding_committed_event_dispatches_through_sseevent_union():
+    from agent_readiness_insights_protocol import (
+        OnboardingCommittedEvent,
+        SSEEvent,
+    )
+
+    adapter = TypeAdapter(SSEEvent)
+    parsed = adapter.validate_python({
+        "event": "onboarding.committed",
+        "seq": 3,
+        "at": NOW.isoformat(),
+        "type": "workspace",
+        "selected_paths": ["a"],
+        "revision": 1,
+    })
+    assert isinstance(parsed, OnboardingCommittedEvent)

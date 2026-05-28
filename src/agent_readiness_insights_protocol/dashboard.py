@@ -445,6 +445,16 @@ class OnboardingClassifiedEvent(_BaseSSEEvent):
     rationale: str
 
 
+class OnboardingCommittedEvent(_BaseSSEEvent):
+    """Emitted when the user clicks Start in the wizard. The worker pool
+    consumes this and begins scanning `selected_paths`. The dashboard
+    transitions from /onboarding/<scan_id> to /live/<scan_id>."""
+    event: Literal["onboarding.committed"] = "onboarding.committed"
+    type: WorkspaceType
+    selected_paths: list[str]
+    revision: int = Field(ge=1)
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
@@ -511,6 +521,7 @@ SSEEvent = Annotated[
         # onboarding (plan 1, protocol v0.12.0)
         OnboardingEnumeratedEvent,
         OnboardingClassifiedEvent,
+        OnboardingCommittedEvent,
         # prompts
         PromptRequestedEvent,
         PromptAnsweredEvent,
