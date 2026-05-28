@@ -741,3 +741,98 @@ def test_inspect_result_composes_enumeration_and_classification():
     assert ir.classification.suggested_type == "workspace"
     # Round-trip preserves both halves.
     assert InspectResult.model_validate(ir.model_dump()) == ir
+
+
+def test_onboarding_selection_round_trips():
+    from agent_readiness_insights_protocol import OnboardingSelection
+
+    sel = OnboardingSelection(
+        type="workspace",
+        selected_paths=["mle/projects/llm-eval", "mle/projects/data-pipeline"],
+        revision=1,
+        committed_at=NOW,
+    )
+    round_tripped = OnboardingSelection.model_validate_json(sel.model_dump_json())
+    assert round_tripped == sel
+    assert round_tripped.revision == 1
+
+
+def test_onboarding_selection_revision_starts_at_one():
+    """Revisions are 1-indexed — revision 0 has no meaning (no commit yet =
+    no OnboardingSelection at all)."""
+    from agent_readiness_insights_protocol import OnboardingSelection
+
+    with pytest.raises(ValidationError):
+        OnboardingSelection(
+            type="workspace",
+            selected_paths=[],
+            revision=0,
+            committed_at=NOW,
+        )
+
+
+def test_onboarding_state_disk_format_round_trips():
+    from agent_readiness_insights_protocol import (
+        EnumerationResult,
+        OnboardingClassification,
+        OnboardingSelection,
+        OnboardingState,
+    )
+
+    state = OnboardingState(
+        scan_id="mle-b8e52a",
+        committed_type="workspace",
+        enumeration=EnumerationResult(
+            root="/Users/me/mle",
+            root_has_git=False,
+            repos=[],
+            directories_walked=142,
+            elapsed_ms=64,
+        ),
+        classification=OnboardingClassification(
+            suggested_type="workspace",
+            confidence="medium",
+            rationale="x",
+        ),
+        selection=OnboardingSelection(
+            type="workspace",
+            selected_paths=["mle/projects/llm-eval"],
+            revision=1,
+            committed_at=NOW,
+        ),
+        created_at=NOW,
+    )
+    # Disk persistence: dump to JSON, reload exactly.
+    blob = state.model_dump_json()
+    rehydrated = OnboardingState.model_validate_json(blob)
+    assert rehydrated == state
+
+
+def test_onboarding_state_selection_is_optional_pre_commit():
+    """Before the user hits Start, `selection` is None — enumeration and
+    classification are still set, but no commit yet."""
+    from agent_readiness_insights_protocol import (
+        EnumerationResult,
+        OnboardingClassification,
+        OnboardingState,
+    )
+
+    state = OnboardingState(
+        scan_id="mle-b8e52a",
+        committed_type="workspace",
+        enumeration=EnumerationResult(
+            root="/Users/me/mle",
+            root_has_git=False,
+            repos=[],
+            directories_walked=142,
+            elapsed_ms=64,
+        ),
+        classification=OnboardingClassification(
+            suggested_type="workspace",
+            confidence="medium",
+            rationale="x",
+        ),
+        selection=None,
+        created_at=NOW,
+    )
+    assert state.selection is None

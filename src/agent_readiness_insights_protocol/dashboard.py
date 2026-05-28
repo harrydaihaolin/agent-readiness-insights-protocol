@@ -393,6 +393,34 @@ class InspectResult(BaseModel):
     classification: OnboardingClassification
 
 
+class OnboardingSelection(BaseModel):
+    """What the user committed in the wizard's Pick repos / Start step.
+
+    `revision` is 1-indexed — incremented each time the user clicks Start
+    (initial commit = 1, after reconfigure = 2, etc.). Lets debuggers map
+    results back to the config that produced them."""
+    model_config = ConfigDict(extra="forbid")
+    type: WorkspaceType
+    selected_paths: list[str]
+    revision: int = Field(ge=1)
+    committed_at: datetime
+
+
+class OnboardingState(BaseModel):
+    """On-disk shape of ``<scan_dir>/onboarding.json``.
+
+    Single source of truth for the wizard. Lets a reconnecting browser
+    paint the wizard from snapshot and lets Reconfigure restore the
+    previous selection."""
+    model_config = ConfigDict(extra="forbid")
+    scan_id: str
+    committed_type: WorkspaceType  # what the user (or tool name) committed
+    enumeration: EnumerationResult
+    classification: OnboardingClassification
+    selection: Optional[OnboardingSelection] = None  # null until first Start
+    created_at: datetime
+
+
 # ---------------------------------------------------------------------------
 # Prompt events
 # ---------------------------------------------------------------------------
