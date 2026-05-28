@@ -1,3 +1,46 @@
+## 0.12.0 (2026-05-27)
+
+### Added
+- New onboarding wire models on the `dashboard` module (Plan 1 of the
+  dashboard-onboarding bundle):
+  - **`RepoCandidate`** — single candidate directory the git-aware
+    enumerator surfaced. Rendered as a card in the dashboard's pick-repos
+    wizard step.
+  - **`EnumerationResult`** — flat list of `RepoCandidate` + walk metadata
+    (`root_has_git`, `directories_walked`, `elapsed_ms`). Response shape
+    of the new scanner-side `enumerate_git_repos()` function.
+  - **`OnboardingClassification`** — what the rule-based classifier
+    suggests: `suggested_type` (workspace / monorepo / single_repo),
+    `confidence` (high / medium / low), `rationale` (one-line string).
+    Two new `Literal` aliases: `WorkspaceType` and
+    `ClassificationConfidence`.
+  - **`InspectResult`** — composes `EnumerationResult` + classification.
+    Return shape of the new `inspect(path)` MCP tool and
+    `agent-readiness inspect` CLI subcommand.
+  - **`OnboardingSelection`** — what the user committed in the wizard:
+    `type`, `selected_paths`, `revision` (1-indexed), `committed_at`.
+  - **`OnboardingState`** — on-disk shape of
+    `<scan_dir>/onboarding.json`. Composes enumeration, classification,
+    optional selection (null pre-commit), and `created_at`.
+- **4 new SSE event types** added to the `SSEEvent` discriminated union:
+  - `onboarding.enumerated` — emitted once when the enumerator finishes
+    walking root. Carries the candidate list and walk counts.
+  - `onboarding.classified` — emitted immediately after, with the
+    classifier's suggestion.
+  - `onboarding.committed` — emitted when the user clicks Start in the
+    wizard. Triggers the worker pool.
+  - `onboarding.reconfigured` — emitted when the user hits Reconfigure
+    on the live page; tells the browser to route back to the wizard.
+- SSE event count guard updated 15 → 19.
+- See `agent-readiness-research/docs/superpowers/specs/
+  2026-05-27-dashboard-onboarding-design.md` for the full design (§ 6.1
+  InspectResult, § 6.2 enumeration & classification, § 6.8 SSE events).
+
+### Migration
+- Purely additive — no existing model changed. `PROTOCOL_VERSION` stays
+  at 2. Consumers can pin to `>=0.12.0,<0.13.0` to opt into the
+  onboarding wire models.
+
 ## 0.11.0 (2026-05-26)
 
 ### Added

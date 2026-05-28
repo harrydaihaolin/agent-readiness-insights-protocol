@@ -9,10 +9,10 @@ from __future__ import annotations
 from .dashboard import (
     ClarifyAnswer,
     ClarifyPromptPayload,
+    ClassificationConfidence,
     ClassifyAnswer,
     ClassifyOption,
     ClassifyPromptPayload,
-    ClassificationConfidence,
     EnumerationResult,
     InspectResult,
     LogLineEvent,
